@@ -1,0 +1,111 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DEFAULT_BANDS, DEFAULT_EXERCISES, DEFAULT_SETTINGS } from '../src/plan.js';
+import { addDays, backupDue, buildSession, defaultRideType, isDue, lastItem, loadText, nextStep, readBackup, suggest, syncSession, weekCardio, weekQueue, weekday } from '../src/logic.js';
+
+const exercise = (id) => DEFAULT_EXERCISES.find((e) => e.id === id);
+const context = { exercises: DEFAULT_EXERCISES, bands: DEFAULT_BANDS, weightStep: 2.5, sessions: [] };
+const make = (workout, date, sessions = []) => ({ ...buildSession({ ...context, sessions, id: `${workout}-${date}`, workout, date }), createdAt: `${date}T10:00:00.000Z` });
+function perform(session, id, reps, load) {
+  const item = session.items.find((i) => i.exerciseId === id);
+  item.sets.forEach((set, i) => { set.reps = reps[i] ?? 0; if (load) set.load = { ...load }; });
+  return session;
+}
+const after = (id, reps, load) => {
+  const workout = exercise(id).workout;
+  const done = perform(make(workout, '2027-01-04'), id, reps, load);
+  return suggest(exercise(id), lastItem([done], id, '2027-01-11'), DEFAULT_BANDS, 2.5);
+};
+
+test('the plan starts on a Monday', () => assert.equal(weekday(DEFAULT_SETTINGS.startDate), 0));
+
+test('the queue follows A, B, C and restarts on Monday', () => {
+  const a = perform(make('A', '2027-01-05'), 'plank', [30]);
+  assert.equal(weekQueue([], '2027-01-04').next, 'A');
+  assert.equal(weekQueue([a], '2027-01-06').next, 'B');
+  assert.equal(weekQueue([a], '2027-01-10').next, 'B');
+  assert.equal(weekQueue([a], '2027-01-11').next, 'A');
+  const c = perform(make('C', '2027-01-08'), 'curls', [10]);
+  assert.deepEqual(weekQueue([a, c], '2027-01-09'), { done: ['A', 'C'], next: 'B' });
+});
+
+test('a session without completed sets does not count', () => assert.equal(weekQueue([make('A', '2027-01-04')], '2027-01-04').next, 'A'));
+
+test('a workout is due from its weekday, never before the plan starts', () => {
+  assert.equal(isDue('A', '2027-01-01', '2027-01-04'), false);
+  assert.equal(isDue('A', '2027-01-05', '2027-01-04'), true);
+  assert.equal(isDue('B', '2027-01-05', '2027-01-04'), false);
+});
+
+test('dumbbells go up by the step once every set is at the top', () => {
+  assert.deepEqual(after('romanian-deadlift', [12, 12, 12], { kg: 10 }), { kind: 'raise', load: { kg: 12.5 } });
+  assert.deepEqual(after('romanian-deadlift', [12, 12, 11], { kg: 10 }), { kind: 'repeat', load: { kg: 10 } });
+  assert.equal(after('romanian-deadlift', [12, 12], { kg: 10 }).kind, 'repeat');
+});
+
+test('sets with different loads do not count as the top', () => {
+  const session = perform(make('B', '2027-01-06'), 'romanian-deadlift', [12, 12, 12], { kg: 10 });
+  session.items[0].sets[2].load = { kg: 7.5 };
+  assert.deepEqual(suggest(exercise('romanian-deadlift'), lastItem([session], 'romanian-deadlift', '2027-01-13'), DEFAULT_BANDS, 2.5), { kind: 'repeat', load: { kg: 7.5 } });
+});
+
+test('bands get weaker, and without a band a variant is suggested', () => {
+  assert.equal(after('pullups', [8, 8, 8], { bandId: 'purple', bandName: 'Фіолетова', variant: '' }).load.bandId, 'green');
+  assert.equal(after('pullups', [8, 8, 8], { bandId: 'green', bandName: 'Зелена', variant: '' }).load.bandId, 'none');
+  assert.equal(after('pullups', [8, 8, 8], { bandId: 'none', bandName: 'Без гумки', variant: '' }).kind, 'harder');
+  assert.equal(after('plank', [45, 45, 45], { variant: '' }).kind, 'harder');
+});
+
+test('the first time has no suggested load', () => {
+  assert.deepEqual(suggest(exercise('curls'), null, DEFAULT_BANDS, 2.5), { kind: 'first', load: { kg: null } });
+  assert.equal(loadText('weight', { kg: 12.5 }), '12,5 кг');
+});
+
+test('plan changes reach unfinished items of a session but not completed ones', () => {
+  const session = perform(make('A', '2027-01-04'), 'pullups', [5]);
+  const exercises = DEFAULT_EXERCISES.map((e) => (e.workout === 'A' ? { ...e, sets: 4 } : e)).map((e) => (e.id === 'dips' ? { ...e, archived: true } : e));
+  const synced = syncSession(session, { ...context, exercises });
+  assert.equal(synced.items[0].sets.length, 3);
+  assert.equal(synced.items[1].exerciseId, 'bulgarian-squats');
+  assert.equal(synced.items[1].sets.length, 4);
+});
+
+test('the next step is a set, then an exercise, then the end', () => {
+  const session = perform(make('C', '2027-01-08'), 'goblet-squats', [10]);
+  assert.deepEqual(nextStep(session, 0), { type: 'set', number: 2 });
+  perform(session, 'goblet-squats', [10, 10, 10]);
+  assert.equal(nextStep(session, 0).name, exercise('chinups').name);
+  session.items.forEach((i) => i.sets.forEach((s) => { s.reps = 9; }));
+  assert.equal(nextStep(session, 0).type, 'end');
+});
+
+test('weekly cardio adds rides and walks of that week only', () => {
+  const walks = [{ date: '2027-01-04', minutes: 10 }, { date: '2027-01-04', minutes: 15 }, { date: '2027-01-11', minutes: 99 }];
+  assert.deepEqual(weekCardio([{ date: '2027-01-10', minutes: 40 }], walks, '2027-01-04'), { ride: 40, walk: 25, total: 65 });
+});
+
+test('intervals are offered on Saturdays after four weeks', () => {
+  assert.equal(defaultRideType('2027-01-30', '2027-01-04'), 'steady');
+  assert.equal(defaultRideType('2027-02-02', '2027-01-04'), 'steady');
+  assert.equal(defaultRideType('2027-02-06', '2027-01-04'), 'intervals');
+});
+
+const data = () => ({ settings: { ...DEFAULT_SETTINGS }, exercises: DEFAULT_EXERCISES, bands: DEFAULT_BANDS, sessions: [perform(make('A', '2027-01-04'), 'plank', [30])], rides: [], walks: [] });
+
+test('the backup reminder appears 14 days after the first record or the last copy', () => {
+  const d = data();
+  assert.equal(backupDue({ ...d, sessions: [] }, '2027-03-01'), false);
+  assert.equal(backupDue(d, '2027-01-17'), false);
+  assert.equal(backupDue(d, '2027-01-18'), true);
+  d.settings.lastExportAt = '2027-01-18T10:00:00.000Z';
+  assert.equal(backupDue(d, addDays('2027-01-18', 13)), false);
+});
+
+test('a backup round-trips and damaged files are refused', () => {
+  const file = (d, extra = {}) => JSON.stringify({ app: 'training-2', version: 1, data: d, ...extra });
+  assert.deepEqual(readBackup(file(data())), data());
+  assert.throws(() => readBackup('hello'), /не JSON/);
+  assert.throws(() => readBackup(file(data(), { app: 'other' })), /невідомий формат/);
+  assert.throws(() => readBackup(file({ ...data(), walks: [{ id: 'w', date: '2027-02-31', minutes: 5, createdAt: '2027-01-01' }] })), /Ходьба|ходьба/);
+  assert.throws(() => readBackup(file({ ...data(), exercises: [] })), /бракує вправ/);
+});

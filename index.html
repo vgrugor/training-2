@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+  <title>Тренування</title>
+  <meta name="description" content="Щоденник силових, велотренажера й ходьби. Працює офлайн.">
+  <meta name="theme-color" content="#f3f5f8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d0f12" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./src/styles.css">
+  <script type="module" src="./src/app.js"></script>
+</head>
+<body>
+  <div id="update" class="note row" hidden><span>Є нова версія.</span><button class="link" data-act="reload">Оновити</button></div>
+  <main id="view"><p class="empty">Завантаження…</p></main>
+  <div id="rest" role="status" hidden></div>
+  <nav aria-label="Розділи">
+    <a href="#/today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/></svg>Сьогодні</a>
+    <a href="#/history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Історія</a>
+    <a href="#/progress"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18l5-6 4 3 7-9M15 6h5v5"/></svg>Прогрес</a>
+    <a href="#/plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v15H5zM5 10h14M9 3v4M15 3v4"/></svg>План</a>
+  </nav>
+  <dialog id="sheet"></dialog>
+  <div id="tip" role="tooltip" hidden></div>
+  <div id="toast" role="alert"></div>
+</body>
+</html>
