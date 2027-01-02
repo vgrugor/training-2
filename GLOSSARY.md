@@ -5,7 +5,7 @@ A personal log for one weekly training plan: three strength workouts, two bike r
 ## Plan
 
 **Plan** (План):
-The fixed weekly structure: which workout or ride belongs to which weekday, and which exercises each workout contains.
+The fixed weekly structure: which weekdays are for strength and which for the bike, and which Exercises each Workout contains. Strength days have no fixed Workout.
 _Avoid_: Program, schedule
 
 **Workout** (Тренування A / B / C):
@@ -20,16 +20,16 @@ The lower and upper bound of reps, or seconds for a hold, planned for every Set 
 _Avoid_: Goal, norm
 
 **Workout Queue** (Черга):
-The order A → B → C within one calendar week. It starts again from A every Monday.
+The endless order A → B → C → A. The next Workout is the one after the latest completed Session, whatever the week.
 _Avoid_: Rotation
 
-**Missed Workout** (Пропущене):
-A Workout that was not performed before its calendar week ended. It is not carried into the next week.
+**Strength Day** (Силовий день):
+Monday, Wednesday or Friday. A Session done on any other day uses up one Strength Day of its week; an unused one does not skip a Workout in the Queue.
 
 ## Log
 
 **Session** (Запис тренування):
-A Workout performed on a particular date, with at least one completed Set. The date may differ from its weekday in the Plan, and later Plan changes do not alter the Session.
+A Workout performed on a particular date, with at least one completed Set. The date need not be a Strength Day, and later Plan changes do not alter the Session.
 _Avoid_: Workout (that is the template)
 
 **Set** (Підхід):

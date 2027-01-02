@@ -1,5 +1,5 @@
 // Pure rules of the training log: no DOM and no storage.
-import { WORKOUTS, DUE_DAY, INTERVALS_AFTER_DAYS } from './plan.js';
+import { WORKOUTS, WEEK, INTERVALS_AFTER_DAYS } from './plan.js';
 
 const DAY = 86400000;
 const toUtc = (iso) => Date.parse(`${iso}T00:00:00Z`);
@@ -20,14 +20,44 @@ export const formatNumber = (value) => String(value).replace('.', ',');
 export const itemDone = (item) => item.sets.some((set) => set.reps > 0);
 export const sessionDone = (session) => session.items.some(itemDone);
 
-// The queue A → B → C restarts every Monday.
-export function weekQueue(sessions, date) {
+// The queue A → B → C → A never restarts: it continues after the latest completed workout.
+export function nextWorkout(sessions, date) {
+  const last = sessions.filter((s) => s.date <= date && sessionDone(s))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))[0];
+  return last ? following(last.workout) : WORKOUTS[0];
+}
+const following = (workout) => WORKOUTS[(WORKOUTS.indexOf(workout) + 1) % WORKOUTS.length];
+
+// The workouts completed in the week of the date, in order.
+export function weekStrength(sessions, date) {
   const monday = weekStart(date);
-  const done = WORKOUTS.filter((w) => sessions.some((s) => s.workout === w && inWeek(s.date, monday) && sessionDone(s)));
-  return { done, next: WORKOUTS.find((w) => !done.includes(w)) || null };
+  return sessions.filter((s) => inWeek(s.date, monday) && sessionDone(s))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt)).map((s) => s.workout);
 }
 
-export const isDue = (workout, date, startDate) => date >= startDate && DUE_DAY[workout] <= weekday(date);
+// What each day of the week shows: the workouts done, or else what is still ahead.
+// Every completed workout uses up one strength day; the days that are left continue the queue.
+export function weekDays(sessions, date) {
+  const monday = weekStart(date);
+  let covered = weekStrength(sessions, date).length;
+  let next = nextWorkout(sessions, date);
+  return WEEK.map((plan, i) => {
+    const day = addDays(monday, i);
+    const done = sessions.filter((s) => s.date === day && sessionDone(s)).map((s) => s.workout);
+    let planned = null;
+    if (plan.kind === 'strength' && covered-- <= 0 && day >= date && !done.length) {
+      planned = next;
+      next = following(next);
+    }
+    return { date: day, kind: plan.kind, done, planned };
+  });
+}
+
+// Strength is due when fewer workouts were done this week than strength days have come.
+export function isDue(sessions, date, startDate) {
+  const come = WEEK.filter((plan, i) => plan.kind === 'strength' && i <= weekday(date)).length;
+  return date >= startDate && weekStrength(sessions, date).length < come;
+}
 export const trainedOn = (sessions, date) => sessions.some((s) => s.date === date && sessionDone(s));
 
 export function weekCardio(rides, walks, monday) {

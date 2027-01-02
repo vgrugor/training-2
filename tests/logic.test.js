@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_BANDS, DEFAULT_EXERCISES, DEFAULT_SETTINGS } from '../src/plan.js';
-import { addDays, backupDue, buildSession, defaultRideType, isDue, lastItem, loadText, nextStep, readBackup, suggest, syncSession, weekCardio, weekQueue, weekday } from '../src/logic.js';
+import { addDays, backupDue, buildSession, defaultRideType, isDue, lastItem, loadText, nextStep, readBackup, suggest, syncSession, weekCardio, nextWorkout, weekDays, weekday } from '../src/logic.js';
 
 const exercise = (id) => DEFAULT_EXERCISES.find((e) => e.id === id);
 const context = { exercises: DEFAULT_EXERCISES, bands: DEFAULT_BANDS, weightStep: 2.5, sessions: [] };
@@ -19,22 +19,36 @@ const after = (id, reps, load) => {
 
 test('the plan starts on a Monday', () => assert.equal(weekday(DEFAULT_SETTINGS.startDate), 0));
 
-test('the queue follows A, B, C and restarts on Monday', () => {
-  const a = perform(make('A', '2027-01-05'), 'plank', [30]);
-  assert.equal(weekQueue([], '2027-01-04').next, 'A');
-  assert.equal(weekQueue([a], '2027-01-06').next, 'B');
-  assert.equal(weekQueue([a], '2027-01-10').next, 'B');
-  assert.equal(weekQueue([a], '2027-01-11').next, 'A');
-  const c = perform(make('C', '2027-01-08'), 'curls', [10]);
-  assert.deepEqual(weekQueue([a, c], '2027-01-09'), { done: ['A', 'C'], next: 'B' });
+const a = (date) => perform(make('A', date), 'plank', [30]);
+const b = (date) => perform(make('B', date), 'pushups', [10]);
+const c = (date) => perform(make('C', date), 'curls', [10]);
+
+test('the queue continues after the latest workout, across weeks', () => {
+  assert.equal(nextWorkout([], '2027-01-04'), 'A');
+  assert.equal(nextWorkout([a('2027-01-01')], '2027-01-04'), 'B');
+  assert.equal(nextWorkout([a('2027-01-01'), b('2027-01-04')], '2027-01-06'), 'C');
+  assert.equal(nextWorkout([c('2027-01-06'), b('2027-01-04'), a('2027-01-01')], '2027-01-08'), 'A');
+  assert.equal(nextWorkout([a('2027-01-04')], '2027-02-15'), 'B');
 });
 
-test('a session without completed sets does not count', () => assert.equal(weekQueue([make('A', '2027-01-04')], '2027-01-04').next, 'A'));
+test('a session without completed sets does not count', () => assert.equal(nextWorkout([make('A', '2027-01-04')], '2027-01-04'), 'A'));
 
-test('a workout is due from its weekday, never before the plan starts', () => {
-  assert.equal(isDue('A', '2027-01-01', '2027-01-04'), false);
-  assert.equal(isDue('A', '2027-01-05', '2027-01-04'), true);
-  assert.equal(isDue('B', '2027-01-05', '2027-01-04'), false);
+test('the week shows what was done and continues the queue on the strength days left', () => {
+  const show = (sessions, date) => weekDays(sessions, date).map((d) => (d.done.length ? `${d.done.join()}!` : d.planned || '-')).join(' ');
+  assert.equal(show([], '2027-01-04'), 'A - B - C - -');
+  assert.equal(show([a('2027-01-01')], '2027-01-02'), '- - - - A! - -');
+  assert.equal(show([a('2027-01-01')], '2027-01-04'), 'B - C - A - -');
+  assert.equal(show([a('2027-01-05')], '2027-01-05'), '- A! B - C - -');
+  assert.equal(show([a('2027-01-06')], '2027-01-06'), '- - A! - B - -');
+  assert.equal(show([a('2027-01-04'), b('2027-01-05')], '2027-01-05'), 'A! B! - - C - -');
+});
+
+test('strength is due until the week has as many workouts as strength days, never before the plan starts', () => {
+  assert.equal(isDue([], '2027-01-01', '2027-01-04'), false);
+  assert.equal(isDue([a('2027-01-01')], '2027-01-04', '2027-01-04'), true);
+  assert.equal(isDue([], '2027-01-05', '2027-01-04'), true);
+  assert.equal(isDue([a('2027-01-04')], '2027-01-05', '2027-01-04'), false);
+  assert.equal(isDue([a('2027-01-04')], '2027-01-06', '2027-01-04'), true);
 });
 
 test('dumbbells go up by the step once every set is at the top', () => {

@@ -1,14 +1,14 @@
 import * as db from './db.js';
-import { WORKOUTS, WEEK, DUE_DAY, DURATION, CARDIO_TARGET, WALK_TARGET } from './plan.js';
+import { WORKOUTS, WEEK, DURATION, CARDIO_TARGET, WALK_TARGET } from './plan.js';
 import {
-  isoDate, addDays, diffDays, weekday, weekStart, inWeek, formatRest, formatNumber, itemDone, sessionDone, weekQueue, isDue,
+  isoDate, addDays, diffDays, weekday, weekStart, inWeek, formatRest, formatNumber, itemDone, sessionDone, nextWorkout, weekStrength, weekDays, isDue,
   trainedOn, weekCardio, defaultRideType, loadText, lastItem, suggest, workoutExercises, buildSession, syncSession, nextStep,
   backupDue, readBackup
 } from './logic.js';
 import { esc, lineChart, cardioChart } from './charts.js';
 
 const DAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
-const DUE_TEXT = { A: 'у понеділок', B: 'у середу', C: "у п'ятницю" };
+const ON_DAY = { 0: 'у понеділок', 2: 'у середу', 4: "у п'ятницю" };
 const SIDE = {
   leg: 'Підхід = обидві ноги, потім відпочинок. Між ногами до 30 с, за бажанням.',
   arm: 'Підхід = обидві руки, потім відпочинок. Між руками до 30 с, за бажанням.'
@@ -122,16 +122,17 @@ window.addEventListener('hashchange', () => {
 // ---- Today
 
 function weekStrip(date) {
-  const monday = weekStart(date);
-  return `<ol class="week">${WEEK.map((plan, i) => {
-    const day = addDays(monday, i);
-    const strength = data.sessions.filter((s) => s.date === day && sessionDone(s)).map((s) => s.workout);
-    const ride = data.rides.some((r) => r.date === day);
-    const walk = data.walks.some((w) => w.date === day);
-    const did = [...strength, ride && 'вело', walk && 'хода'].filter(Boolean);
-    const planned = plan.kind === 'strength' ? plan.workout : plan.kind === 'ride' ? 'вело' : '·';
-    return `<li class="${day === date ? 'now' : ''} ${did.length ? 'did' : ''}" aria-label="${DAYS[i]}: план ${planned === '·' ? 'відпочинок' : planned}${did.length ? `, зроблено ${did.join(', ')}` : ''}">
-      <span>${DAYS[i]}</span><b>${planned}</b><small>${did.length ? `✓ ${did.slice(0, 2).join(' ')}` : ''}</small></li>`;
+  return `<ol class="week">${weekDays(data.sessions, date).map((day, i) => {
+    const cardio = [data.rides.some((r) => r.date === day.date) && 'вело', data.walks.some((w) => w.date === day.date) && 'хода'].filter(Boolean);
+    // A workout that is still ahead today stays visible, even if there was already a ride or a walk.
+    const did = [...day.done, ...cardio];
+    const past = day.date < date;
+    const planned = day.planned || (day.kind === 'ride' && !past && !cardio.includes('вело') ? 'вело' : null);
+    const showDone = day.done.length > 0 || (!planned && did.length > 0);
+    const main = showDone ? did[0] : planned || (past ? '–' : '·');
+    const note = showDone ? ['✓', ...did.slice(1)].join(' ') : did.length ? `✓ ${did.join(' ')}` : '';
+    const label = [did.length && `зроблено ${did.join(', ')}`, !showDone && planned && `за планом ${planned}`].filter(Boolean).join(', ') || (past ? 'без записів' : 'відпочинок');
+    return `<li class="${day.date === date ? 'now' : ''} ${showDone ? 'did' : ''}" aria-label="${DAYS[i]}: ${label}"><span>${DAYS[i]}</span><b>${main}</b><small>${note}</small></li>`;
   }).join('')}</ol>`;
 }
 
@@ -140,7 +141,10 @@ const exerciseLines = (workout) => `<ul class="lines">${workoutExercises(data.ex
 
 function strengthCard(date) {
   const doneToday = data.sessions.filter((s) => s.date === date && sessionDone(s));
-  const { next } = weekQueue(data.sessions, date);
+  const next = nextWorkout(data.sessions, date);
+  // With no strength days left this week, the queue goes on next Monday.
+  const upcoming = weekDays(data.sessions, date).find((day) => day.planned && day.date > date);
+  const nextDay = ON_DAY[upcoming ? weekday(upcoming.date) : 0];
   const start = data.settings.startDate;
   const cards = doneToday.map((s) => `<section class="card"><h2>Тренування ${s.workout} зроблено ✓</h2>
     <p>${s.items.filter(itemDone).length} з ${s.items.length} вправ. Ще ходьба ${WALK_TARGET} хв, якщо не було.</p>
@@ -148,14 +152,14 @@ function strengthCard(date) {
   const others = (main) => `<p class="others">${main ? 'Інше' : 'Почати'} тренування: ${WORKOUTS.filter((w) => w !== main).map((w) =>
     `<a class="chip" href="#/workout/${w}/${date}" aria-label="Тренування ${w}">${w}</a>`).join(' ')}</p>`;
 
-  if (!next) return cards.join('') + `<section class="card"><h2>Усі три силові цього тижня є</h2>${others(null)}</section>`;
-  if (doneToday.length) return cards.join('') + `<p class="muted">Наступне силове: ${next}, за планом ${DUE_TEXT[next]}.</p>`;
+  if (doneToday.length) return cards.join('') + `<p class="muted">Наступне силове: ${next}, ${nextDay}.</p>`;
 
-  const due = isDue(next, date, start);
-  const late = due && DUE_DAY[next] < weekday(date);
+  const due = isDue(data.sessions, date, start);
+  const late = due && WEEK[weekday(date)].kind !== 'strength';
+  const weekDone = weekStrength(data.sessions, date).length >= 3;
   const when = due
-    ? late ? `За планом було ${DUE_TEXT[next]}. Можна зробити сьогодні.` : `${DURATION[next]} хв разом із розминкою, потім ходьба ${WALK_TARGET} хв`
-    : date < start ? `План починається ${dateText(start)}. Почати можна й раніше.` : `Наступне силове, за планом ${DUE_TEXT[next]}`;
+    ? late ? 'Силове цього тижня пропущено. Можна зробити сьогодні.' : `${DURATION[next]} хв разом із розминкою, потім ходьба ${WALK_TARGET} хв`
+    : date < start ? `План починається ${dateText(start)}. Почати можна й раніше.` : `${weekDone ? 'Усі три силові цього тижня є. ' : ''}Наступне силове ${nextDay}.`;
   return `<section class="card ${due ? 'main' : ''}" data-card="strength">
     <h2>Тренування ${next}</h2><p>${when}</p>
     ${trainedOn(data.sessions, addDays(date, -1)) ? '<p class="note">Учора вже було силове. Краще дати собі день між тренуваннями.</p>' : ''}
@@ -417,13 +421,12 @@ function renderProgress() {
   const monday = weekStart(today());
   const weeks = Array.from({ length: 8 }, (_, i) => addDays(monday, (i - 7) * 7)).map((start) => {
     const cardio = weekCardio(data.rides, data.walks, start);
-    const { done } = weekQueue(data.sessions, start);
+    const done = weekStrength(data.sessions, start);
     const label = shortDate(start);
     return { start, done, label, ...cardio, tip: `Тиждень з ${label}: вело ${cardio.ride} хв, ходьба ${cardio.walk} хв, разом ${cardio.total} хв` };
   });
   const now = weeks[7];
   const shown = weeks.filter((w) => w === now || w.total || w.done.length || w.start >= weekStart(data.settings.startDate));
-  const missed = (w) => WORKOUTS.filter((x) => !w.done.includes(x)).join(', ');
   view.innerHTML = `<header><h1>Прогрес</h1></header>
     <section class="card"><h2>Силові цього тижня</h2><p class="figure"><b>${now.done.length}</b> з 3</p>
       <p class="muted">${now.done.length ? `Зроблено: ${now.done.join(', ')}.` : 'Ще не було.'}</p></section>
@@ -434,7 +437,7 @@ function renderProgress() {
       <p class="legend"><i class="ride"></i>Велотренажер <i class="walk"></i>Ходьба</p>
       ${cardioChart({ label: 'Хвилини кардіо за останні 8 тижнів', weeks, target: CARDIO_TARGET })}
       <details><summary>Таблиця тижнів</summary><table><thead><tr><th>Тиждень з</th><th>Силові</th><th>Вело</th><th>Ходьба</th><th>Разом</th></tr></thead><tbody>${[...shown].reverse().map((w) =>
-        `<tr><td>${w.label}</td><td>${w.done.length} з 3${w !== now && w.done.length < 3 ? `<small>пропущено ${missed(w)}</small>` : ''}</td><td>${w.ride}</td><td>${w.walk}</td><td>${w.total}</td></tr>`).join('')}</tbody></table></details></section>`;
+        `<tr><td>${w.label}</td><td>${w.done.length} з 3${w.done.length ? `<small>${w.done.join(', ')}</small>` : ''}</td><td>${w.ride}</td><td>${w.walk}</td><td>${w.total}</td></tr>`).join('')}</tbody></table></details></section>`;
 }
 
 // ---- Plan
@@ -442,7 +445,8 @@ function renderProgress() {
 function renderPlan() {
   const { settings } = data;
   view.innerHTML = `<header><h1>План</h1></header>
-    ${WORKOUTS.map((w) => `<section class="card"><h2>Тренування ${w}<small>${DAYS[DUE_DAY[w]]}, ${DURATION[w]} хв</small></h2>${workoutExercises(data.exercises, w).map((e) =>
+    <p class="muted">Силові в понеділок, середу та п'ятницю по черзі: A → B → C → A. Черга продовжується після останнього зробленого.</p>
+    ${WORKOUTS.map((w) => `<section class="card"><h2>Тренування ${w}<small>${DURATION[w]} хв</small></h2>${workoutExercises(data.exercises, w).map((e) =>
       `<button class="row-button" data-act="exercise" data-id="${esc(e.id)}"><span>${esc(e.name)}<small>відпочинок ${formatRest(e.rest)}</small></span><b>${e.sets}×${range(e)}</b></button>`).join('')}</section>`).join('')}
     <section class="card"><h2>Кардіо</h2><ul class="lines"><li><span>Велотренажер, вівторок</span><b>40 хв</b></li><li><span>Велотренажер, субота</span><b>40–50 хв</b></li><li><span>Ходьба після силових</span><b>${WALK_TARGET} хв</b></li></ul></section>
     <section class="card"><h2>Гумки</h2><p class="muted">Від найменшої допомоги до найбільшої.</p>${[...data.bands].sort((a, b) => a.level - b.level).map((b) =>

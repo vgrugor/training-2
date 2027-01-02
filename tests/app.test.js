@@ -79,14 +79,29 @@ test('reaching the top raises the dumbbell weight next week', async (t) => {
 
 test('a late workout A is offered on Tuesday, and B the next day comes with a warning', async (t) => {
   const { page } = await openApp(t, { now: '2027-01-05T10:00:00' });
-  assert.match(await page.locator('[data-card=strength]').innerText(), /Тренування A[\s\S]*За планом було у понеділок/);
+  assert.match(await page.locator('[data-card=strength]').innerText(), /Тренування A[\s\S]*Силове цього тижня пропущено/);
   await page.getByRole('link', { name: 'Почати тренування' }).click();
   await logSet(page, 'plank', 0, 30);
   await restart(page, '2027-01-06T10:00:00');
   assert.match(await page.locator('[data-card=strength]').innerText(), /Тренування B[\s\S]*Учора вже було силове/);
   await restart(page, '2027-01-11T10:00:00');
-  assert.match(await page.locator('[data-card=strength]').innerText(), /Тренування A/);
+  assert.match(await page.locator('[data-card=strength]').innerText(), /Тренування B/);
 });
+
+test('the week strip shows the workout that was done, not the one planned for that day', async (t) => {
+  const { page } = await openApp(t, { now: '2027-01-01T10:00:00' });
+  const friday = page.locator('.week li').nth(4);
+  await page.goto(`${server.url}#/workout/A/2027-01-01`);
+  await logSet(page, 'pullups', 0, 5);
+  await restart(page, '2027-01-01T12:00:00');
+  assert.equal(await friday.locator('b').textContent(), 'A');
+  assert.equal(await friday.getAttribute('aria-label'), 'Пт: зроблено A');
+  await restart(page, '2027-01-02T10:00:00');
+  assert.equal(await friday.locator('b').textContent(), 'A');
+  assert.match(await page.locator('[data-card=strength]').innerText(), /Тренування B/);
+  await restart(page, '2027-01-04T10:00:00');
+  assert.match(await page.locator('[data-card=strength]').innerText(), /Тренування B/);
+  assert.deepEqual(await page.locator('.week b').allTextContents(), ['B', 'вело', 'C', '·', 'A', 'вело', '·']);});
 
 test('rides and walks are saved, counted for the week and can be corrected', async (t) => {
   const { page } = await openApp(t, { now: '2027-01-05T18:00:00' });

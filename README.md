@@ -6,7 +6,7 @@ App: https://vgrugor.github.io/training-2/
 
 ## What it does
 
-- Suggests the next strength workout of the week (A → B → C, starting again every Monday) and warns when the previous day already had one.
+- Suggests the next strength workout in an endless A → B → C queue that continues after the latest one done and warns when the previous day already had one.
 - Logs each set with one tap, saves it immediately, and shows how long to rest. There is no timer: a locked phone cannot run one reliably.
 - Suggests a heavier dumbbell, a weaker band, or a harder variant once every set reaches the top of its range.
 - Logs rides (time, distance, resistance 1–16, type) and walks against a weekly target of 140–180 minutes.

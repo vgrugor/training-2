@@ -1,18 +1,17 @@
 // The Plan as agreed: the fixed week, plus the starting exercises and bands.
 export const WORKOUTS = ['A', 'B', 'C'];
 
-// Monday first.
+// Monday first. Strength days have no fixed workout: the queue decides.
 export const WEEK = [
-  { kind: 'strength', workout: 'A' },
+  { kind: 'strength' },
   { kind: 'ride', minutes: '40' },
-  { kind: 'strength', workout: 'B' },
+  { kind: 'strength' },
   { kind: 'rest' },
-  { kind: 'strength', workout: 'C' },
+  { kind: 'strength' },
   { kind: 'ride', minutes: '40–50' },
   { kind: 'rest' }
 ];
 
-export const DUE_DAY = { A: 0, B: 2, C: 4 };
 export const DURATION = { A: 50, B: 50, C: 55 };
 export const CARDIO_TARGET = { min: 140, max: 180 };
 export const WALK_TARGET = '20–30';
