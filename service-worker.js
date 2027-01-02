@@ -1,10 +1,11 @@
 // Raise VERSION with every release that changes an app file.
-const VERSION = 4;
+const VERSION = 5;
 const PREFIX = 'training-2-';
 const CACHE = `${PREFIX}v${VERSION}`;
 const ASSETS = [
   './', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
-  './src/app.js', './src/charts.js', './src/db.js', './src/logic.js', './src/plan.js', './src/styles.css'
+  './src/app.js', './src/charts.js', './src/db.js', './src/logic.js', './src/objects.js', './src/plan.js', './src/styles.css',
+  './fonts/onest-cyrillic.woff2', './fonts/onest-latin.woff2'
 ];
 
 const fill = async () => (await caches.open(CACHE)).addAll(ASSETS.map((url) => new Request(url, { cache: 'reload' })));

@@ -24,7 +24,13 @@ async function openApp(t, { now = '2027-01-04T10:00:00', ...options } = {}) {
 }
 const card = (page, id) => page.locator(`[data-exercise="${id}"]`);
 const stored = (page) => page.evaluate(async () => (await import('./src/db.js')).loadAll());
+// The workout screen shows one exercise at a time.
+async function show(page, id) {
+  await page.locator(`.strip [data-id="${id}"]`).click();
+  await card(page, id).waitFor();
+}
 async function logSet(page, id, index, reps) {
+  await show(page, id);
   await card(page, id).locator('.set').nth(index).click();
   await page.locator(`.numbers [data-value="${reps}"]`).click();
   await card(page, id).locator(`.set.done >> nth=${index}`).waitFor();
@@ -40,14 +46,16 @@ test('sets start at zero, save at once and show the rest time', async (t) => {
   const { page } = await openApp(t);
   await page.getByRole('link', { name: 'Почати тренування' }).click();
   await card(page, 'pullups').waitFor();
+  await show(page, 'pullups');
   assert.deepEqual(await card(page, 'pullups').locator('.set b').allTextContents(), ['0', '0', '0']);
   await card(page, 'pullups').locator('.set').first().click();
   await page.getByRole('button', { name: 'Фіолетова' }).click();
   await page.locator('.numbers [data-value="6"]').click();
   await card(page, 'pullups').locator('.set.done').waitFor();
-  assert.match(await page.locator('#rest').innerText(), /далі підхід 2\s+2:00/);
+  assert.match(await page.locator('.dial').innerText(), /2:00\s*відпочинок\s*далі підхід 2/);
   await page.reload();
   await page.waitForSelector('body[data-ready]');
+  await show(page, 'pullups');
   assert.deepEqual(await card(page, 'pullups').locator('.set b').allTextContents(), ['6', '0', '0']);
   assert.deepEqual(await card(page, 'pullups').locator('.set small').allTextContents(), ['Фіолетова', 'Фіолетова', 'Фіолетова']);
 });
@@ -55,16 +63,40 @@ test('sets start at zero, save at once and show the rest time', async (t) => {
 test('one-sided exercises explain when to rest, others do not', async (t) => {
   const { page } = await openApp(t);
   await page.goto(`${server.url}#/workout/A/2027-01-04`);
+  await show(page, 'bulgarian-squats');
   assert.match(await card(page, 'bulgarian-squats').innerText(), /обидві ноги, потім відпочинок\. Між ногами до 30 с/);
+  await show(page, 'pullups');
   assert.doesNotMatch(await card(page, 'pullups').innerText(), /Підхід =/);
   await page.goto(`${server.url}#/workout/C/2027-01-04`);
+  await show(page, 'dumbbell-rows');
   assert.match(await card(page, 'dumbbell-rows').innerText(), /обидві руки, потім відпочинок/);
+  await show(page, 'curls');
   assert.equal(await card(page, 'curls').locator('.set').count(), 2);
+});
+
+test('the workout screen moves through the exercises and changes the weight in place', async (t) => {
+  const { page } = await openApp(t);
+  await page.goto(`${server.url}#/workout/C/2027-01-04`);
+  await show(page, 'curls');
+  assert.equal(await page.locator('.arc').count(), 2);
+  await page.getByRole('button', { name: 'Більша вага' }).click();
+  await page.getByRole('button', { name: 'Більша вага' }).click();
+  assert.deepEqual(await card(page, 'curls').locator('.set small').allTextContents(), ['5 кг', '5 кг']);
+  await logSet(page, 'curls', 0, 15);
+  assert.equal(await page.locator('.arc.on').count(), 1);
+  await page.getByRole('button', { name: 'Більша вага' }).click();
+  assert.deepEqual(await card(page, 'curls').locator('.set small').allTextContents(), ['5 кг', '7,5 кг']);
+  await logSet(page, 'curls', 1, 12);
+  await page.getByRole('button', { name: /^Далі: Розгинання/ }).click();
+  await card(page, 'triceps-extensions').waitFor();
+  const { sessions } = await stored(page);
+  assert.deepEqual(sessions[0].items.find((i) => i.exerciseId === 'curls').sets.map((s) => [s.reps, s.load.kg]), [[15, 5], [12, 7.5]]);
 });
 
 test('reaching the top raises the dumbbell weight next week', async (t) => {
   const { page } = await openApp(t, { now: '2027-01-06T10:00:00' });
   await page.goto(`${server.url}#/workout/B/2027-01-06`);
+  await show(page, 'romanian-deadlift');
   await card(page, 'romanian-deadlift').locator('.set').first().click();
   await page.locator('#kg').fill('10');
   await page.locator('.numbers [data-value="12"]').click();
@@ -72,6 +104,7 @@ test('reaching the top raises the dumbbell weight next week', async (t) => {
   await logSet(page, 'romanian-deadlift', 2, 12);
   await restart(page, '2027-01-13T10:00:00');
   await page.goto(`${server.url}#/workout/B/2027-01-13`);
+  await show(page, 'romanian-deadlift');
   const text = await card(page, 'romanian-deadlift').innerText();
   assert.match(text, /12 \/ 12 \/ 12/);
   assert.match(text, /Спробуйте: 12,5 кг, від 8/);
@@ -138,6 +171,7 @@ test('a forgotten workout can be added for a past date and moved', async (t) => 
   await page.waitForURL(/2027-01-07$/);
   const { sessions } = await stored(page);
   assert.deepEqual(sessions.map((s) => s.date), ['2027-01-07']);
+  await show(page, 'pushups');
   assert.equal(await card(page, 'pushups').locator('.set b').first().textContent(), '15');
 });
 
@@ -180,6 +214,7 @@ test('export and import restore everything; a bad file changes nothing', async (
 test('an app installed from the first release gets the new bands and names and keeps its records', async (t) => {
   const { page } = await openApp(t, { now: '2027-01-01T10:00:00' });
   await page.goto(`${server.url}#/workout/A/2027-01-01`);
+  await show(page, 'pullups');
   await card(page, 'pullups').locator('.set').first().click();
   await page.getByRole('button', { name: 'Зелена' }).click();
   await page.locator('.numbers [data-value="8"]').click();
@@ -214,6 +249,7 @@ test('an app installed from the first release gets the new bands and names and k
   assert.equal(now.exercises.find((e) => e.id === 'overhead-press').archived, true);
   await page.goto(`${server.url}#/workout/A/2027-01-08`);
   await card(page, 'pullups').waitFor();
+  await show(page, 'pullups');
   assert.match(await card(page, 'pullups').innerText(), /Спробуйте: Фіолетова/);
 });
 
@@ -241,7 +277,7 @@ test('works offline, also after another app has cleared the caches', async (t) =
   await page.evaluate(async () => {
     for (let i = 0; i < 200; i += 1) {
       const [key] = await caches.keys();
-      if (key && (await (await caches.open(key)).keys()).length >= 12) return;
+      if (key && (await (await caches.open(key)).keys()).length >= 15) return;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
     throw new Error('The cache was not restored.');
@@ -253,12 +289,13 @@ test('works offline, also after another app has cleared the caches', async (t) =
   await logSet(page, 'plank', 0, 30);
   await page.reload();
   await page.waitForSelector('body[data-ready]');
+  await show(page, 'plank');
   assert.equal(await card(page, 'plank').locator('.set b').first().textContent(), '30');
 });
 
 test('the service worker caches every app file', async () => {
   const worker = await readFile(new URL('../service-worker.js', import.meta.url), 'utf8');
-  for (const folder of ['src', 'icons']) {
-    for (const name of await readdir(new URL(`../${folder}/`, import.meta.url))) assert.ok(worker.includes(`'./${folder}/${name}'`), name);
+  for (const folder of ['src', 'icons', 'fonts']) {
+    for (const name of (await readdir(new URL(`../${folder}/`, import.meta.url))).filter((n) => n !== 'OFL.txt')) assert.ok(worker.includes(`'./${folder}/${name}'`), name);
   }
 });

@@ -7,7 +7,7 @@ A static PWA with no build step. UI copy is in Ukrainian; code and docs are in E
 - `src/plan.js`: the fixed week and the starting exercises, bands and settings. Starting data is written only when the database is first created, so changing it does not affect installed apps.
 - `src/logic.js`: pure rules (queue, progression, sessions, backup validation). Covered by `tests/logic.test.js`.
 - `src/db.js`: IndexedDB. Schema changes need a migration, and `readBackup` must keep accepting older copies.
-- `src/app.js`: screens and events. `src/charts.js`: SVG charts.
+- `src/app.js`: screens and events. `src/charts.js`: SVG charts. `src/objects.js`: the drawn plates, rings and bands.
 - `service-worker.js`: the offline cache.
 
 ## Rules

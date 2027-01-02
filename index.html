@@ -6,17 +6,24 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">
   <title>Тренування</title>
   <meta name="description" content="Щоденник силових, велотренажера й ходьби. Працює офлайн.">
-  <meta name="theme-color" content="#f3f5f8" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0d0f12" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#17181a">
+  <meta name="color-scheme" content="dark">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./src/styles.css">
   <script type="module" src="./src/app.js"></script>
 </head>
 <body>
+  <svg width="0" height="0" class="defs" aria-hidden="true"><defs>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f5cd94"/><stop offset=".5" stop-color="#d49a55"/><stop offset="1" stop-color="#8f5a24"/></linearGradient>
+    <linearGradient id="strap" x1="0" x2="1"><stop offset="0" stop-color="#8d9098"/><stop offset=".5" stop-color="#d9dbe0"/><stop offset="1" stop-color="#6f727a"/></linearGradient>
+    <linearGradient id="iron" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7b7e86"/><stop offset=".22" stop-color="#53565d"/><stop offset="1" stop-color="#303237"/></linearGradient>
+    <linearGradient id="hot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffa184"/><stop offset=".25" stop-color="#ff6a45"/><stop offset="1" stop-color="#c23c19"/></linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8d9098"/><stop offset=".35" stop-color="#e9eaee"/><stop offset="1" stop-color="#63666d"/></linearGradient>
+    <radialGradient id="disc" cx=".4" cy=".25" r=".9"><stop offset="0" stop-color="#4b4d53"/><stop offset=".6" stop-color="#2b2c30"/><stop offset="1" stop-color="#18191b"/></radialGradient>
+  </defs></svg>
   <div id="update" class="note row" hidden><span>Є нова версія.</span><button class="link" data-act="reload">Оновити</button></div>
   <main id="view"><p class="empty">Завантаження…</p></main>
-  <div id="rest" role="status" hidden></div>
   <nav aria-label="Розділи">
     <a href="#/today"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/></svg>Сьогодні</a>
     <a href="#/history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Історія</a>

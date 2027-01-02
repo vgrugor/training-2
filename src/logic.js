@@ -166,9 +166,9 @@ export function nextStep(session, itemIndex) {
   const item = session.items[itemIndex];
   const set = item.sets.findIndex((s) => !s.reps);
   if (set >= 0) return { type: 'set', number: set + 1 };
-  const order = [...session.items.slice(itemIndex + 1), ...session.items.slice(0, itemIndex)];
-  const next = order.find((i) => i.sets.some((s) => !s.reps));
-  return next ? { type: 'exercise', name: next.name } : { type: 'end' };
+  const order = session.items.map((_, i) => (itemIndex + 1 + i) % session.items.length).slice(0, -1);
+  const index = order.find((i) => session.items[i].sets.some((s) => !s.reps));
+  return index === undefined ? { type: 'end' } : { type: 'exercise', name: session.items[index].name, index };
 }
 
 // The first release listed the starting bands backwards, as if green helped least and yellow most.

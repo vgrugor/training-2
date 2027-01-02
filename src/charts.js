@@ -1,3 +1,5 @@
+import { bandColor } from './objects.js';
+
 // Small SVG charts. Every mark carries data-tip; app.js shows it on tap, hover and focus.
 export const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -77,4 +79,51 @@ export function cardioChart({ label, weeks, target }) {
   const line = (v) => `<line class="target" x1="${PAD.left}" x2="${W - PAD.right}" y1="${y(v)}" y2="${y(v)}"/>`;
   return svg(label, `${axis(ticks, y)}${bars}${line(target.min)}${line(target.max)}
     <text class="value" x="${W - PAD.right}" y="${y(target.max) - 5}" text-anchor="end">ціль ${target.min}–${target.max}</text>`);
+}
+
+const STEP_X = 52;
+const scroller = (label, width, height, body) =>
+  `<div class="scroller" tabindex="0" role="group" aria-label="${esc(label)}"><svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${body}</svg></div>`;
+const column = (i, height, tip, body) => `<g class="mark" tabindex="0" role="img" data-tip="${esc(tip)}" aria-label="${esc(tip)}">
+  <rect class="hit" x="${i * STEP_X + 4}" y="0" width="${STEP_X}" height="${height}"/>${body}</g>`;
+
+// The weight as a stack of plates, one plate per weight step. points: [{ value, label, tip, end }]
+export function plateChart({ label, points, step }) {
+  const most = Math.max(...points.map((p) => p.value), step);
+  const plate = step * Math.ceil(most / step / 9); // keep tall stacks readable
+  const size = 22;
+  const floor = 30 + Math.ceil(most / plate) * size;
+  const width = points.length * STEP_X + 12;
+  const stacks = points.map((p, i) => {
+    const x = i * STEP_X + 10;
+    const count = Math.ceil(p.value / plate - 1e-9);
+    const top = floor - (p.value / plate) * size;
+    const plates = Array.from({ length: count }, (_, j) => {
+      const y = Math.max(top, floor - (j + 1) * size);
+      const height = Math.max(3, floor - j * size - y - 3);
+      return `<rect x="${x}" y="${y}" width="40" height="${height}" rx="${Math.min(6, height / 2)}" fill="url(#${i === points.length - 1 ? 'hot' : 'iron'})"/>`;
+    }).join('');
+    return column(i, floor, p.tip, `${plates}<text class="value" x="${x + 20}" y="${top - 8}" text-anchor="middle">${esc(p.end)}</text>`) +
+      `<text class="tick" x="${x + 20}" y="${floor + 24}" text-anchor="middle">${esc(p.label)}</text>`;
+  }).join('');
+  return scroller(label, width, floor + 32, `<rect x="4" y="${floor}" width="${width - 8}" height="6" rx="3" fill="url(#steel)"/>${stacks}`);
+}
+
+// Bands hang from a steel bar: the less they help, the higher they hang.
+// points: [{ id, label, tip }]; levels: [{ id, name }] from least help to most.
+export function bandChart({ label, points, levels }) {
+  const y = (id) => 46 + levels.findIndex((l) => l.id === id) * 34;
+  const height = 46 + levels.length * 34 + 14;
+  const width = points.length * STEP_X + 12;
+  const loops = points.map((p, i) => {
+    const x = i * STEP_X + 30;
+    const color = p.id === 'none' ? 'url(#steel)' : bandColor(p.id);
+    return column(i, height - 24, p.tip, `<path d="M${x} 8V${y(p.id) - 14}" stroke="#5c5e65" stroke-width="3"/>
+      <circle cx="${x}" cy="${y(p.id)}" r="12" fill="none" stroke="${color}" stroke-width="7"/>
+      <circle cx="${x}" cy="${y(p.id)}" r="14" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1.2"/>`) +
+      `<text class="tick" x="${x}" y="${height - 6}" text-anchor="middle">${esc(p.label)}</text>`;
+  }).join('');
+  const lines = levels.map((l) => `<line class="grid" x1="0" x2="${width}" y1="${y(l.id)}" y2="${y(l.id)}"/>`).join('');
+  const names = levels.map((l) => `<span style="top:${y(l.id) - 10}px">${esc(l.name)}</span>`).join('');
+  return `<div class="hanging"><div class="names" aria-hidden="true">${names}</div>${scroller(label, width, height, `${lines}<rect x="0" y="3" width="${width}" height="7" rx="3" fill="url(#steel)"/>${loops}`)}</div>`;
 }

@@ -5,7 +5,8 @@ import {
   trainedOn, weekCardio, defaultRideType, loadText, lastItem, suggest, workoutExercises, buildSession, syncSession, nextStep,
   backupDue, readBackup, BACKUP_VERSION
 } from './logic.js';
-import { esc, lineChart, cardioChart } from './charts.js';
+import { esc, lineChart, plateChart, bandChart, cardioChart } from './charts.js';
+import { bandColor, dial, dumbbell, exerciseKind, sign } from './objects.js';
 
 const DAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
 const ON_DAY = { 0: 'у понеділок', 2: 'у середу', 4: "у п'ятницю" };
@@ -32,7 +33,8 @@ const repsText = (item) => item.sets.map((set) => set.reps || '–').join(' / ')
 
 let data;
 let session = null;        // the session on the workout screen; unsaved until the first change
-let rest = null;           // what the rest bar shows after a completed set
+let active = 0;            // the exercise shown on the workout screen
+let resting = '';          // what comes next, shown on the dial after a completed set
 let sheetState = null;
 let historyFilter = 'all';
 let progressExercise = null;
@@ -105,8 +107,7 @@ function render() {
     renderWorkout();
   } else {
     session = null;
-    rest = null;
-    $('#rest').hidden = true;
+    resting = '';
     SCREENS[current]();
   }
 }
@@ -114,7 +115,7 @@ function render() {
 window.addEventListener('hashchange', () => {
   if (sheet.open) sheet.close();
   try { localStorage.setItem('training-2:screen', JSON.stringify({ hash: location.hash, at: Date.now() })); } catch { /* optional */ }
-  rest = null;
+  resting = '';
   render();
   window.scrollTo(0, 0);
 });
@@ -137,7 +138,7 @@ function weekStrip(date) {
 }
 
 const exerciseLines = (workout) => `<ul class="lines">${workoutExercises(data.exercises, workout).map((e) =>
-  `<li><span>${esc(e.name)}</span><b>${e.sets}×${range(e)}</b></li>`).join('')}</ul>`;
+  `<li><span>${sign(e)}${esc(e.name)}</span><b>${e.sets}×${range(e)}</b></li>`).join('')}</ul>`;
 
 function strengthCard(date) {
   const doneToday = data.sessions.filter((s) => s.date === date && sessionDone(s));
@@ -175,12 +176,14 @@ function renderToday() {
   const rideToday = data.rides.some((r) => r.date === date);
   const started = date >= data.settings.startDate;
   const strength = strengthCard(date);
+  const week = weekStrength(data.sessions, date).length;
   const ride = plan.kind === 'ride' && started && !rideToday ? `<section class="card main"><h2>Велотренажер, ${plan.minutes} хв</h2>
     <p>${RIDE_TYPE[defaultRideType(date, data.settings.startDate)]}</p>
     <button class="button" data-act="ride">Записати велотренажер</button></section>` : '';
   const off = plan.kind === 'rest' && started ? '<p class="muted">За планом відпочинок. За бажанням легка прогулянка.</p>' : '';
   const left = CARDIO_TARGET.min - cardio.total;
-  view.innerHTML = `<header><h1>${esc(dateText(date, { weekday: 'long', day: 'numeric', month: 'long' }))}</h1></header>
+  view.innerHTML = `<header><h1>${esc(dateText(date, { weekday: 'long', day: 'numeric', month: 'long' }))}</h1><span class="muted">силові ${week} з 3</span></header>
+    ${dumbbell(Math.min(week, 3), isDue(data.sessions, date, data.settings.startDate))}
     ${weekStrip(date)}
     ${backupDue(data, date) ? '<section class="note row"><span>Копії даних не було вже 14 днів.</span><button class="link" data-act="share">Зберегти копію</button></section>' : ''}
     ${off}${ride}${strength}
@@ -202,6 +205,7 @@ function openSession(workout, date) {
   const existing = data.sessions.find((s) => s.workout === workout && s.date === date);
   if (!existing) session = buildSession({ ...context(), id: newId('session'), workout, date });
   else session = date === today() ? syncSession(existing, context()) : structuredClone(existing);
+  active = Math.max(0, session.items.findIndex((i) => i.sets.some((s) => !s.reps)));
 }
 
 function hintText(exercise, last, hint) {
@@ -212,39 +216,57 @@ function hintText(exercise, last, hint) {
   return 'Навантаження те саме, додавайте повтори.';
 }
 
-function renderWorkout() {
-  const scroll = window.scrollY;
-  view.innerHTML = `<header class="top"><a class="back" href="#/today" aria-label="Назад до сьогодні">‹</a><h1>Тренування ${session.workout}</h1>
-    <label class="date"><span class="sr">Дата тренування</span><input type="date" id="sessionDate" value="${session.date}" max="${today()}"></label></header>
-    <details class="warmup"><summary>Розминка 5–7 хв</summary><p>Легкий рух, оберти плечима й 1–2 легкі підходи перших вправ.</p></details>
-    ${session.items.map((item, i) => {
-      const last = lastItem(data.sessions, item.exerciseId, session.date);
-      const hint = suggest({ ...item, sets: item.sets.length }, last, data.bands, data.settings.weightStep);
-      const text = hintText(item, last, hint);
-      return `<section class="card exercise ${item.sets.every((s) => s.reps > 0) ? 'complete' : ''}" data-exercise="${esc(item.exerciseId)}">
-        <h2>${esc(item.name)}</h2>
-        <div class="facts"><p><span>Ціль${sideText(item)}</span><b>${item.sets.length}×${range(item)}</b></p><p><span>Відпочинок</span><b>${formatRest(item.rest)}</b></p></div>
-        ${item.perSide ? `<p class="muted">${SIDE[item.perSide]}</p>` : ''}
-        ${last ? `<p class="last">Минулого разу, ${shortDate(last.date)}: <b>${repsText(last.item)}</b>, ${esc([...new Set(last.item.sets.filter((s) => s.reps).map((s) => loadText(last.item.mode, s.load)))].join(', '))}</p>` : ''}
-        ${text ? `<p class="${['raise', 'harder'].includes(hint.kind) ? 'hint' : 'muted'}">${esc(text)}</p>` : ''}
-        <div class="sets">${item.sets.map((set, j) => `<button class="set ${set.reps ? 'done' : ''}" data-act="set" data-item="${i}" data-set="${j}" aria-label="${esc(`${item.name}, підхід ${j + 1}: ${set.reps}${unit(item)}, ${loadText(item.mode, set.load)}`)}">
-          <span>Підхід ${j + 1}</span><b>${set.reps}</b><small>${esc(loadText(item.mode, set.load))}</small></button>`).join('')}</div>
-      </section>`;
-    }).join('')}
-    <section class="card"><label>Нотатка<textarea id="note" rows="2" maxlength="1000" placeholder="За бажанням">${esc(session.note)}</textarea></label></section>
-    <p class="muted">Усе зберігається саме. Після силового: ходьба ${WALK_TARGET} хв.</p>
-    <div class="pair"><button class="button secondary" data-act="walk">+ Ходьба</button>
-    ${data.sessions.some((s) => s.id === session.id) ? '<button class="button danger" data-act="delete-session">Видалити</button>' : ''}</div>`;
-  renderRest();
-  window.scrollTo(0, scroll);
+// The load of the sets that are still ahead. Weight changes right here; a band or a variant opens the set.
+function loadPanel(item, i) {
+  const j = item.sets.findIndex((s) => !s.reps);
+  if (j < 0) return '';
+  const { load } = item.sets[j];
+  const text = esc(loadText(item.mode, load));
+  if (item.mode === 'weight') return `<div class="panel load"><button data-act="weight" data-step="-1" data-item="${i}" data-set="${j}" aria-label="Менша вага">−</button>
+    <button class="value" data-act="set" data-item="${i}" data-set="${j}" aria-label="Вага: ${text}. Змінити"><b>${load.kg == null ? 'Вкажіть вагу' : text}</b><small>одна гантель</small></button>
+    <button data-act="weight" data-step="1" data-item="${i}" data-set="${j}" aria-label="Більша вага">+</button></div>`;
+  const swatch = item.mode === 'band' && load.bandId ? `<i class="swatch" style="--band:${bandColor(load.bandId)}"></i>` : '';
+  const shown = item.mode === 'band' && !load.bandId ? 'Виберіть гумку' : text;
+  return `<button class="panel pick-load" data-act="set" data-item="${i}" data-set="${j}">${swatch}<span><small>${item.mode === 'band' ? 'Гумка' : 'Варіант'}</small><b>${shown}</b></span><em>Змінити</em></button>`;
 }
 
-function renderRest() {
-  const bar = $('#rest');
-  bar.hidden = !rest;
-  if (rest) bar.innerHTML = rest.seconds == null
-    ? `<p>${esc(rest.text)}</p>`
-    : `<p>Відпочинок<small>${esc(rest.text)}</small></p><b>${formatRest(rest.seconds)}</b>`;
+function renderWorkout() {
+  const scroll = window.scrollY;
+  active = Math.min(active, session.items.length - 1);
+  const i = active;
+  const item = session.items[i];
+  const last = lastItem(data.sessions, item.exerciseId, session.date);
+  const hint = suggest({ ...item, sets: item.sets.length }, last, data.bands, data.settings.weightStep);
+  const text = hintText(item, last, hint);
+  const next = nextStep(session, i);
+  const load = (item.sets.find((s) => !s.reps) || item.sets[item.sets.length - 1]).load;
+  const started = session.items.some(itemDone);
+  view.innerHTML = `<header class="top"><a class="back" href="#/today" aria-label="Назад до сьогодні">‹</a><h1>Тренування ${session.workout}</h1>
+    <label class="date"><span class="sr">Дата тренування</span><input type="date" id="sessionDate" value="${session.date}" max="${today()}"></label></header>
+    <div class="strip" role="group" aria-label="Вправи">${session.items.map((x, n) => {
+      const done = x.sets.filter((s) => s.reps).length;
+      return `<button data-act="show" data-index="${n}" data-id="${esc(x.exerciseId)}" aria-pressed="${n === i}" aria-label="${esc(`${n + 1}. ${x.name}, зроблено ${done} з ${x.sets.length}`)}">${sign(x)}<span>${x.sets.map((s) => `<i class="${s.reps ? 'on' : ''}"></i>`).join('')}</span></button>`;
+    }).join('')}</div>
+    ${started ? '' : '<details class="warmup"><summary>Розминка 5–7 хв</summary><p>Легкий рух, оберти плечима й 1–2 легкі підходи перших вправ.</p></details>'}
+    <section class="exercise" data-exercise="${esc(item.exerciseId)}">
+      <h2>${esc(item.name)}</h2>
+      <p class="goal">Ціль${sideText(item)} <b>${item.sets.length}×${range(item)}</b></p>
+      <div class="dial ${resting ? 'lit' : ''}">${dial({ kind: exerciseKind(item), band: load.bandId, sets: item.sets.map((s) => s.reps > 0) })}
+        <p role="status"><b>${formatRest(item.rest)}</b>відпочинок<small>${esc(resting)}</small></p></div>
+      ${last ? `<p class="last">Минулого разу, ${shortDate(last.date)}: <b>${repsText(last.item)}</b>, ${esc([...new Set(last.item.sets.filter((s) => s.reps).map((s) => loadText(last.item.mode, s.load)))].join(', '))}</p>` : ''}
+      ${text ? `<p class="${['raise', 'harder'].includes(hint.kind) ? 'hint' : 'muted'}">${esc(text)}</p>` : ''}
+      ${loadPanel(item, i)}
+      <div class="sets">${item.sets.map((set, j) => `<button class="set ${set.reps ? 'done' : ''}" data-act="set" data-item="${i}" data-set="${j}" aria-label="${esc(`${item.name}, підхід ${j + 1}: ${set.reps}${unit(item)}, ${loadText(item.mode, set.load)}`)}">
+        <span>Підхід ${j + 1}</span><b>${set.reps}</b><small>${esc(loadText(item.mode, set.load))}</small></button>`).join('')}</div>
+      ${item.perSide ? `<p class="muted">${SIDE[item.perSide]}</p>` : ''}
+      ${next.type === 'exercise' ? `<button class="button ${resting && item.sets.every((s) => s.reps) ? '' : 'secondary'}" data-act="show" data-index="${next.index}">Далі: ${esc(next.name)}</button>` : ''}
+      ${next.type === 'end' ? `<p class="hint">Усі підходи записано. Лишилася ходьба ${WALK_TARGET} хв.</p>` : ''}
+    </section>
+    <section class="card"><label>Нотатка<textarea id="note" rows="2" maxlength="1000" placeholder="За бажанням">${esc(session.note)}</textarea></label>
+      <p class="muted">Усе зберігається саме. Після силового: ходьба ${WALK_TARGET} хв.</p>
+      <div class="pair"><button class="button secondary" data-act="walk">+ Ходьба</button>
+      ${data.sessions.some((s) => s.id === session.id) ? '<button class="button danger" data-act="delete-session">Видалити</button>' : ''}</div></section>`;
+  window.scrollTo(0, scroll);
 }
 
 function loadEditor(mode, load) {
@@ -254,7 +276,7 @@ function loadEditor(mode, load) {
   const variant = `<label>Варіант<input id="variant" type="text" maxlength="60" autocomplete="off" value="${esc(load.variant)}" placeholder="напр. «ноги вище» або «+5 кг»"></label>`;
   if (mode === 'body') return variant;
   return `<div class="chips" role="group" aria-label="Гумка">${[...data.bands].sort((a, b) => a.level - b.level).map((band) =>
-    `<button type="button" class="chip band" data-act="band" data-id="${esc(band.id)}" aria-pressed="${band.id === load.bandId}">${esc(band.name)}</button>`).join('')}</div>${load.bandId === 'none' ? variant : ''}`;
+    `<button type="button" class="chip band" data-act="band" data-id="${esc(band.id)}" aria-pressed="${band.id === load.bandId}">${band.id === 'none' ? '' : `<i class="swatch" style="--band:${bandColor(band.id)}"></i>`}${esc(band.name)}</button>`).join('')}</div>${load.bandId === 'none' ? variant : ''}`;
 }
 
 function showSheet(html, state = null) {
@@ -297,10 +319,10 @@ async function setReps(value) {
   // The card shows the number only once it is stored: the phone may be locked right after the tap.
   if (!await saveSession()) { item.sets[j].reps = before; return; }
   const next = nextStep(session, i);
-  const what = next.type === 'set' ? `далі підхід ${next.number}` : next.type === 'exercise' ? `далі: ${next.name}` : '';
-  rest = !value ? null : next.type === 'end' ? { text: `Усі підходи записано. Лишилася ходьба ${WALK_TARGET} хв.` } : { seconds: item.rest, text: what };
+  resting = !value || next.type === 'end' ? '' : next.type === 'set' ? `далі підхід ${next.number}` : 'далі нова вправа';
   sheet.close();
   renderWorkout();
+  $('.dial').scrollIntoView({ block: 'nearest' });
 }
 
 function parseKg(text) {
@@ -394,15 +416,16 @@ function exerciseProgress(exercise) {
 
   if (exercise.mode === 'weight') {
     const points = rows.filter((r) => r.item.mode === 'weight').map((r) => ({ r, kg: Math.max(...done(r.item).map((s) => s.load.kg ?? -1)) })).filter((p) => p.kg >= 0)
-      .map(({ r, kg }) => ({ x: x(r.date), value: kg, label: shortDate(r.date), tip: `${shortDate(r.date)}: ${formatNumber(kg)} кг`, end: `${formatNumber(kg)} кг` }));
-    if (points.length) charts.push(`<h3>Вага гантелі, кг</h3>${lineChart({ label: 'Вага гантелі за датами', points })}`);
+      .map(({ r, kg }) => ({ x: x(r.date), value: kg, label: shortDate(r.date), tip: `${shortDate(r.date)}: ${formatNumber(kg)} кг`, end: formatNumber(kg) }));
+    const gain = points.length ? Math.round((points[points.length - 1].value - points[0].value) * 100) / 100 : 0;
+    if (points.length) charts.push(`<h3>${gain > 0 ? `+${formatNumber(gain)} кг від першого запису` : 'Вага однієї гантелі, кг'}</h3>${plateChart({ label: 'Вага гантелі за датами', points, step: data.settings.weightStep })}`);
   }
   if (exercise.mode === 'band') {
     const level = (s) => data.bands.find((b) => b.id === s.load.bandId);
     const points = rows.filter((r) => r.item.mode === 'band').map((r) => ({ r, band: done(r.item).map(level).filter(Boolean).sort((a, b) => a.level - b.level)[0] })).filter((p) => p.band)
-      .map(({ r, band }) => ({ x: x(r.date), value: -band.level, label: shortDate(r.date), tip: `${shortDate(r.date)}: ${band.name}`, end: band.name }));
-    const names = [...data.bands].map((b) => ({ value: -b.level, label: b.name.length > 10 ? `${b.name.slice(0, 9)}…` : b.name }));
-    if (points.length) charts.push(`<h3>Гумка, вище означає менше допомоги</h3>${lineChart({ label: 'Гумка за датами', points, ticks: names })}`);
+      .map(({ r, band }) => ({ id: band.id, label: shortDate(r.date), tip: `${shortDate(r.date)}: ${band.name}` }));
+    const levels = [...data.bands].sort((a, b) => a.level - b.level);
+    if (points.length) charts.push(`<h3>Гумка: що вище, то менше допомоги</h3>${bandChart({ label: 'Гумка за датами', points, levels })}`);
   }
   const suffix = exercise.unit === 'sec' ? ' с' : '';
   charts.push(`<h3>${exercise.unit === 'sec' ? 'Секунди' : 'Повтори'} за тренування, разом</h3>${lineChart({ label: 'Сума за датами', points: rows.map((r) => ({
@@ -438,6 +461,7 @@ function renderProgress() {
       ${cardioChart({ label: 'Хвилини кардіо за останні 8 тижнів', weeks, target: CARDIO_TARGET })}
       <details><summary>Таблиця тижнів</summary><table><thead><tr><th>Тиждень з</th><th>Силові</th><th>Вело</th><th>Ходьба</th><th>Разом</th></tr></thead><tbody>${[...shown].reverse().map((w) =>
         `<tr><td>${w.label}</td><td>${w.done.length} з 3${w.done.length ? `<small>${w.done.join(', ')}</small>` : ''}</td><td>${w.ride}</td><td>${w.walk}</td><td>${w.total}</td></tr>`).join('')}</tbody></table></details></section>`;
+  for (const box of view.querySelectorAll('.scroller')) box.scrollLeft = box.scrollWidth;
 }
 
 // ---- Plan
@@ -447,10 +471,10 @@ function renderPlan() {
   view.innerHTML = `<header><h1>План</h1></header>
     <p class="muted">Силові в понеділок, середу та п'ятницю по черзі: A → B → C → A. Черга продовжується після останнього зробленого.</p>
     ${WORKOUTS.map((w) => `<section class="card"><h2>Тренування ${w}<small>${DURATION[w]} хв</small></h2>${workoutExercises(data.exercises, w).map((e) =>
-      `<button class="row-button" data-act="exercise" data-id="${esc(e.id)}"><span>${esc(e.name)}<small>відпочинок ${formatRest(e.rest)}</small></span><b>${e.sets}×${range(e)}</b></button>`).join('')}</section>`).join('')}
+      `<button class="row-button" data-act="exercise" data-id="${esc(e.id)}">${sign(e)}<span>${esc(e.name)}<small>відпочинок ${formatRest(e.rest)}</small></span><b>${e.sets}×${range(e)}</b></button>`).join('')}</section>`).join('')}
     <section class="card"><h2>Кардіо</h2><ul class="lines"><li><span>Велотренажер, вівторок</span><b>40 хв</b></li><li><span>Велотренажер, субота</span><b>40–50 хв</b></li><li><span>Ходьба після силових</span><b>${WALK_TARGET} хв</b></li></ul></section>
     <section class="card"><h2>Гумки</h2><p class="muted">Від найменшої допомоги до найбільшої.</p>${[...data.bands].sort((a, b) => a.level - b.level).map((b) =>
-      b.id === 'none' ? `<p class="row-button">${esc(b.name)}</p>` : `<button class="row-button" data-act="edit-band" data-id="${esc(b.id)}"><span>${esc(b.name)}</span></button>`).join('')}
+      b.id === 'none' ? `<p class="row-button">${esc(b.name)}</p>` : `<button class="row-button" data-act="edit-band" data-id="${esc(b.id)}"><span><i class="swatch" style="--band:${bandColor(b.id)}"></i>${esc(b.name)}</span></button>`).join('')}
       <button class="button secondary" data-act="edit-band">+ Додати гумку</button></section>
     <section class="card"><h2>Налаштування</h2><form data-form="settings"><label>Початок плану<input name="startDate" type="date" required value="${settings.startDate}"></label>
       <p class="muted">Через 4 тижні, з ${esc(dateText(addDays(settings.startDate, 28)))}, по суботах пропонуються інтервали.</p>
@@ -572,6 +596,16 @@ const ACTIONS = {
     $('#kg').value = formatNumber(session.items[item].sets[set].load.kg);
     await saving;
   },
+  show: (el) => { active = Number(el.dataset.index); resting = ''; renderWorkout(); window.scrollTo(0, 0); },
+  weight: async (el) => {
+    sheetState = { item: Number(el.dataset.item), set: Number(el.dataset.set) };
+    const kg = Math.max(0, (session.items[sheetState.item].sets[sheetState.set].load.kg ?? 0) + Number(el.dataset.step) * data.settings.weightStep);
+    const saving = changeLoad({ kg: Math.round(kg * 100) / 100 });
+    sheetState = null;
+    renderWorkout();
+    $(`[data-act=weight][data-step="${el.dataset.step}"]`)?.focus();
+    await saving;
+  },
   ride: (el) => rideSheet(data.rides.find((r) => r.id === el.dataset.id)),
   walk: (el) => walkSheet(data.walks.find((w) => w.id === el.dataset.id)),
   'walk-minutes': (el) => { $('[name=minutes]', sheet).value = el.dataset.value; },
@@ -689,7 +723,7 @@ sheet.addEventListener('close', () => { document.body.append(toastBox); sheetSta
 
 const tip = $('#tip');
 function showTip(mark) {
-  const box = (mark.querySelector('.dot, .ride, .walk') || mark).getBoundingClientRect();
+  const box = (mark.querySelector('.dot, .ride, .walk, .value, circle') || mark).getBoundingClientRect();
   tip.textContent = mark.dataset.tip;
   tip.hidden = false;
   const width = tip.offsetWidth;
