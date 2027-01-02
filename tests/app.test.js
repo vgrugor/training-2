@@ -39,6 +39,7 @@ async function restart(page, now) {
 test('sets start at zero, save at once and show the rest time', async (t) => {
   const { page } = await openApp(t);
   await page.getByRole('link', { name: 'Почати тренування' }).click();
+  await card(page, 'pullups').waitFor();
   assert.deepEqual(await card(page, 'pullups').locator('.set b').allTextContents(), ['0', '0', '0']);
   await card(page, 'pullups').locator('.set').first().click();
   await page.getByRole('button', { name: 'Фіолетова' }).click();
@@ -196,9 +197,14 @@ test('works offline, also after another app has cleared the caches', async (t) =
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.evaluate(async () => { for (const key of await caches.keys()) await caches.delete(key); });
   await page.reload();
-  await page.waitForFunction(async () => {
-    const [key] = await caches.keys();
-    return key && (await (await caches.open(key)).keys()).length >= 12;
+  // waitForFunction does not wait for an async condition here, so poll inside the page.
+  await page.evaluate(async () => {
+    for (let i = 0; i < 200; i += 1) {
+      const [key] = await caches.keys();
+      if (key && (await (await caches.open(key)).keys()).length >= 12) return;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error('The cache was not restored.');
   });
   await context.setOffline(true);
   await page.reload();
