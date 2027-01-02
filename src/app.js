@@ -1,7 +1,7 @@
 import * as db from './db.js';
 import { WORKOUTS, WEEK, DURATION, CARDIO_TARGET, WALK_TARGET } from './plan.js';
 import {
-  isoDate, addDays, diffDays, weekday, weekStart, inWeek, formatRest, formatNumber, itemDone, sessionDone, nextWorkout, weekStrength, weekDays, isDue,
+  isoDate, addDays, diffDays, weekday, weekStart, inWeek, formatRest, formatNumber, itemDone, sessionDone, nextWorkout, weekStrength, weekDays, isDue, rideSpeed,
   trainedOn, weekCardio, defaultRideType, loadText, lastItem, suggest, workoutExercises, buildSession, syncSession, nextStep,
   backupDue, readBackup, BACKUP_VERSION
 } from './logic.js';
@@ -16,6 +16,7 @@ const SIDE = {
 };
 const MODE = { weight: 'Вага гантелі', band: 'Гумка', body: 'Власна вага' };
 const RIDE_TYPE = { steady: 'Спокійний темп', intervals: 'Інтервали' };
+const speedText = (ride) => { const speed = rideSpeed(ride); return speed == null ? '' : `${formatNumber(speed)} км/год`; };
 const RESUME_MS = 3 * 60 * 60 * 1000;
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -325,6 +326,8 @@ async function setReps(value) {
   $('.dial').scrollIntoView({ block: 'nearest' });
 }
 
+const parseKm = (text) => (text.trim() ? Number(text.trim().replace(',', '.')) : NaN);
+
 function parseKg(text) {
   const value = Number(text.trim().replace(',', '.'));
   return text.trim() && Number.isFinite(value) && value >= 0 && value <= 1000 ? Math.round(value * 100) / 100 : null;
@@ -360,6 +363,7 @@ function rideSheet(ride) {
   showSheet(`${sheetHead('Велотренажер')}<form data-form="ride">${dateField(date)}
     <div class="pair"><label>Час, хв<input name="minutes" type="number" inputmode="numeric" min="1" max="1440" step="1" required value="${ride?.minutes ?? ''}"></label>
     <label>Відстань, км<input name="km" type="text" inputmode="decimal" autocomplete="off" required value="${ride ? formatNumber(ride.km) : ''}"></label></div>
+    <p class="muted">Середня швидкість: <output id="speed">${ride && speedText(ride) || '–'}</output></p>
     <fieldset><legend>Опір (основний)</legend><div class="numbers">${Array.from({ length: 16 }, (_, i) => i + 1).map((n) =>
       `<label class="pick"><input type="radio" name="resistance" value="${n}" required ${n === resistance ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></fieldset>
     <fieldset><legend>Тип</legend><div class="pair">${Object.entries(RIDE_TYPE).map(([value, label]) =>
@@ -382,7 +386,7 @@ function renderHistory() {
     ...data.sessions.filter(sessionDone).map((s) => ({ kind: 'strength', date: s.date, at: s.createdAt, title: `Тренування ${s.workout}`,
       text: s.items.map((i) => `${i.name}: ${itemDone(i) ? repsText(i) : 'пропущено'}`), note: s.note, link: `href="#/workout/${s.workout}/${s.date}"` })),
     ...data.rides.map((r) => ({ kind: 'ride', date: r.date, at: r.createdAt, title: 'Велотренажер',
-      text: [`${r.minutes} хв, ${formatNumber(r.km)} км, опір ${r.resistance}. ${RIDE_TYPE[r.type]}`], act: 'ride', id: r.id })),
+      text: [[`${r.minutes} хв`, `${formatNumber(r.km)} км`, speedText(r), `опір ${r.resistance}`].filter(Boolean).join(', '), RIDE_TYPE[r.type]], act: 'ride', id: r.id })),
     ...data.walks.map((w) => ({ kind: 'walk', date: w.date, at: w.createdAt, title: 'Ходьба', text: [`${w.minutes} хв`], act: 'walk', id: w.id }))
   ].filter((e) => historyFilter === 'all' || e.kind === historyFilter)
     .sort((a, b) => b.date.localeCompare(a.date) || b.at.localeCompare(a.at));
@@ -435,6 +439,17 @@ function exerciseProgress(exercise) {
     `<tr><td>${shortDate(r.date)}</td><td>${repsText(r.item)}</td><td>${esc(loads(r.item))}</td></tr>`).join('')}</tbody></table></details>`;
 }
 
+function speedProgress() {
+  const rides = data.rides.filter((r) => rideSpeed(r) != null).sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
+  if (!rides.length) return '<p class="empty">З\'явиться після першого запису велотренажера.</p>';
+  const points = rides.map((r) => ({ x: diffDays(rides[0].date, r.date), value: rideSpeed(r), label: shortDate(r.date), open: r.type === 'intervals',
+    tip: `${shortDate(r.date)}: ${speedText(r)}, опір ${r.resistance}, ${RIDE_TYPE[r.type].toLowerCase()}`, end: formatNumber(rideSpeed(r)) }));
+  const legend = rides.some((r) => r.type === 'intervals') ? '<p class="legend"><i class="steady"></i>Спокійний темп <i class="open"></i>Інтервали</p>' : '';
+  return `${legend}${lineChart({ label: 'Середня швидкість велотренажера за датами', points })}
+    <details><summary>Таблиця поїздок</summary><table><thead><tr><th>Дата</th><th>км/год</th><th>Опір</th><th>Час і відстань</th></tr></thead><tbody>${[...rides].reverse().map((r) =>
+      `<tr><td>${shortDate(r.date)}</td><td>${formatNumber(rideSpeed(r))}</td><td>${r.resistance}</td><td>${r.minutes} хв, ${formatNumber(r.km)} км</td></tr>`).join('')}</tbody></table></details>`;
+}
+
 function renderProgress() {
   const used = new Set(data.sessions.flatMap((s) => s.items.filter(itemDone).map((i) => i.exerciseId)));
   const options = (list) => list.map((e) => `<option value="${esc(e.id)}" ${e.id === progressExercise ? 'selected' : ''}>${esc(e.name)}</option>`).join('');
@@ -461,7 +476,8 @@ function renderProgress() {
       <p class="legend"><i class="ride"></i>Велотренажер <i class="walk"></i>Ходьба</p>
       ${cardioChart({ label: 'Хвилини кардіо за останні 8 тижнів', weeks, target: CARDIO_TARGET })}
       <details><summary>Таблиця тижнів</summary><table><thead><tr><th>Тиждень з</th><th>Силові</th><th>Вело</th><th>Ходьба</th><th>Разом</th></tr></thead><tbody>${[...shown].reverse().map((w) =>
-        `<tr><td>${w.label}</td><td>${w.done.length} з 3${w.done.length ? `<small>${w.done.join(', ')}</small>` : ''}</td><td>${w.ride}</td><td>${w.walk}</td><td>${w.total}</td></tr>`).join('')}</tbody></table></details></section>`;
+        `<tr><td>${w.label}</td><td>${w.done.length} з 3${w.done.length ? `<small>${w.done.join(', ')}</small>` : ''}</td><td>${w.ride}</td><td>${w.walk}</td><td>${w.total}</td></tr>`).join('')}</tbody></table></details></section>
+    <section class="card" data-card="speed"><h2>Швидкість на велотренажері, км/год</h2>${speedProgress()}</section>`;
   for (const box of view.querySelectorAll('.scroller')) box.scrollLeft = box.scrollWidth;
 }
 
@@ -630,8 +646,8 @@ const ACTIONS = {
 const FORMS = {
   reps: (values) => setReps(Number(values.reps)),
   ride: async (values) => {
-    const km = Number(values.km.trim().replace(',', '.'));
-    if (!values.km.trim() || !Number.isFinite(km) || km < 0 || km > 1000) return toast('Вкажіть відстань числом, наприклад 15,5.', true);
+    const km = parseKm(values.km);
+    if (!Number.isFinite(km) || km < 0 || km > 1000) return toast('Вкажіть відстань числом, наприклад 15,5.', true);
     const { record } = sheetState;
     const ride = { id: record?.id || newId('ride'), createdAt: record?.createdAt || new Date().toISOString(), date: values.date,
       minutes: Number(values.minutes), km, resistance: Number(values.resistance), type: values.type };
@@ -702,6 +718,10 @@ document.addEventListener('submit', (event) => {
 document.addEventListener('input', (event) => {
   const { target } = event;
   if (target.id === 'note') { session.note = target.value; saveSession(); }
+  if (target.form?.dataset.form === 'ride') {
+    const { minutes, km } = target.form.elements;
+    $('#speed').textContent = speedText({ minutes: Number(minutes.value), km: parseKm(km.value) }) || '–';
+  }
   if (target.id === 'variant') changeLoad({ variant: target.value.trim() });
   if (target.id === 'kg') {
     const kg = parseKg(target.value);

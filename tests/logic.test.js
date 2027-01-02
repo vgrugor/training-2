@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_BANDS, DEFAULT_EXERCISES, DEFAULT_SETTINGS } from '../src/plan.js';
-import { addDays, backupDue, buildSession, defaultRideType, fixBandOrder, isDue, moveToRings, lastItem, loadText, nextStep, readBackup, suggest, syncSession, updateExercises, weekCardio, nextWorkout, weekDays, weekday } from '../src/logic.js';
+import { addDays, backupDue, buildSession, defaultRideType, fixBandOrder, isDue, moveToRings, lastItem, loadText, nextStep, readBackup, rideSpeed, suggest, syncSession, updateExercises, weekCardio, nextWorkout, weekDays, weekday } from '../src/logic.js';
 
 const exercise = (id) => DEFAULT_EXERCISES.find((e) => e.id === id);
 const context = { exercises: DEFAULT_EXERCISES, bands: DEFAULT_BANDS, weightStep: 2.5, sessions: [] };
@@ -138,6 +138,14 @@ test('the next step is a set, then an exercise, then the end', () => {
 test('weekly cardio adds rides and walks of that week only', () => {
   const walks = [{ date: '2027-01-04', minutes: 10 }, { date: '2027-01-04', minutes: 15 }, { date: '2027-01-11', minutes: 99 }];
   assert.deepEqual(weekCardio([{ date: '2027-01-10', minutes: 40 }], walks, '2027-01-04'), { ride: 40, walk: 25, total: 65 });
+});
+
+test('average speed comes from time and distance', () => {
+  assert.equal(rideSpeed({ minutes: 40, km: 15.5 }), 23.3);
+  assert.equal(rideSpeed({ minutes: 45, km: 18 }), 24);
+  assert.equal(rideSpeed({ minutes: 40, km: 0 }), null);
+  assert.equal(rideSpeed({ minutes: 0, km: 5 }), null);
+  assert.equal(rideSpeed({ minutes: 40, km: NaN }), null);
 });
 
 test('intervals are offered on Saturdays after four weeks', () => {

@@ -160,7 +160,9 @@ test('rides and walks are saved, counted for the week and can be corrected', asy
   const { page } = await openApp(t, { now: '2027-01-05T18:00:00' });
   await page.getByRole('button', { name: 'Записати велотренажер' }).click();
   await page.getByLabel('Час, хв').fill('40');
+  assert.equal(await page.locator('#speed').textContent(), '–');
   await page.getByLabel('Відстань, км').fill('15,5');
+  assert.equal(await page.locator('#speed').textContent(), '23,3 км/год');
   await page.locator('.pick', { hasText: /^7$/ }).click();
   await page.getByRole('button', { name: 'Зберегти', exact: true }).click();
   for (const minutes of ['10', '20']) {
@@ -171,7 +173,10 @@ test('rides and walks are saved, counted for the week and can be corrected', asy
   await page.locator('.figure b', { hasText: '70' }).waitFor();
   const { rides } = await stored(page);
   assert.deepEqual([rides[0].minutes, rides[0].km, rides[0].resistance, rides[0].type], [40, 15.5, 7, 'steady']);
+  await page.getByRole('link', { name: 'Прогрес' }).click();
+  assert.match(await page.locator('[data-card=speed] .mark').getAttribute('data-tip'), /23,3 км\/год, опір 7, спокійний темп/);
   await page.getByRole('link', { name: 'Історія' }).click();
+  assert.match(await page.locator('.entry', { hasText: 'Велотренажер' }).innerText(), /40 хв, 15,5 км, 23,3 км\/год, опір 7/);
   await page.locator('.entry', { hasText: '20 хв' }).click();
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Видалити' }).click();

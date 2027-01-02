@@ -1,5 +1,5 @@
 // Raise VERSION with every release that changes an app file.
-const VERSION = 7;
+const VERSION = 8;
 const PREFIX = 'training-2-';
 const CACHE = `${PREFIX}v${VERSION}`;
 const ASSETS = [

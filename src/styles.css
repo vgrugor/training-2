@@ -227,3 +227,7 @@ nav [aria-current] { color: var(--accent); font-weight: 700; }
 #toast.error { background: var(--danger); color: var(--page); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .defs { position: absolute; }
+.dot.open { fill: var(--surface); stroke: var(--walk); stroke-width: 2.5; }
+.legend i.steady { border-radius: 50%; background: var(--walk); }
+.legend i.open { border-radius: 50%; background: none; border: 2.5px solid var(--walk); }
+#speed { color: var(--ink); font-weight: 700; }

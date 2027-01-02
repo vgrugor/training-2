@@ -64,6 +64,10 @@ _Avoid_: Cycling workout
 The bike's own setting, a whole number from 1 to 16.
 _Avoid_: Load
 
+**Average Speed** (Середня швидкість):
+A Ride's distance divided by its time, in km/h. Always calculated, never entered.
+_Avoid_: Pace
+
 **Walk** (Ходьба):
 One walking entry in minutes. A day may have several.
 

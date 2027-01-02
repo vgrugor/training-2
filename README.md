@@ -9,7 +9,7 @@ App: https://vgrugor.github.io/training-2/
 - Suggests the next strength workout in an endless A → B → C queue that continues after the latest one done and warns when the previous day already had one.
 - Logs each set with one tap, saves it immediately, and shows how long to rest. There is no timer: a locked phone cannot run one reliably.
 - Suggests a heavier dumbbell, a weaker band, or a harder variant once every set reaches the top of its range.
-- Logs rides (time, distance, resistance 1–16, type) and walks against a weekly target of 140–180 minutes.
+- Logs rides (time, distance, resistance 1–16, type; average speed is calculated) and walks against a weekly target of 140–180 minutes.
 - Shows history and progress charts, and lets you change exercises, sets, ranges, rest times and bands.
 - Exports and imports a full copy of the data as a file.
 

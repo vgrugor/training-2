@@ -45,7 +45,7 @@ export function lineChart({ label, points, ticks }) {
     return `<g class="mark" tabindex="0" role="img" data-tip="${esc(p.tip)}" aria-label="${esc(p.tip)}">
       <rect class="hit" x="${left}" y="${PAD.top}" width="${right - left}" height="${plotH}"/>
       <line class="cross" x1="${xs[i]}" x2="${xs[i]}" y1="${PAD.top}" y2="${PAD.top + plotH}"/>
-      <circle class="dot" cx="${xs[i]}" cy="${y(p.value)}" r="4.5"/></g>`;
+      <circle class="dot ${p.open ? 'open' : ''}" cx="${xs[i]}" cy="${y(p.value)}" r="4.5"/></g>`;
   }).join('');
   const endLabel = `<text class="value" x="${Math.min(xs[last], W - PAD.right)}" y="${y(points[last].value) - 9}" text-anchor="${last ? 'end' : 'middle'}">${esc(points[last].end)}</text>`;
   const dates = `<text class="tick" x="${xs[0]}" y="${H - 6}" text-anchor="${last ? 'start' : 'middle'}">${esc(points[0].label)}</text>` +

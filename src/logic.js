@@ -67,6 +67,9 @@ export function weekCardio(rides, walks, monday) {
   return { ride, walk, total: ride + walk };
 }
 
+// Average speed in km/h to one decimal. It is always worked out from time and distance, never stored.
+export const rideSpeed = ({ minutes, km }) => (minutes > 0 && km > 0 ? Math.round(km / minutes * 600) / 10 : null);
+
 export const defaultRideType = (date, startDate) =>
   weekday(date) === 5 && date >= addDays(startDate, INTERVALS_AFTER_DAYS) ? 'intervals' : 'steady';
 
