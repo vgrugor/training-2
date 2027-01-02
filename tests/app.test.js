@@ -177,6 +177,39 @@ test('export and import restore everything; a bad file changes nothing', async (
   assert.deepEqual((await stored(other.page)).sessions, (await stored(page)).sessions);
 });
 
+test('an app installed with the old band order is corrected and keeps its records', async (t) => {
+  const { page } = await openApp(t, { now: '2027-01-01T10:00:00' });
+  await page.goto(`${server.url}#/workout/A/2027-01-01`);
+  await card(page, 'pullups').locator('.set').first().click();
+  await page.getByRole('button', { name: 'Зелена' }).click();
+  await page.locator('.numbers [data-value="8"]').click();
+  await logSet(page, 'pullups', 1, 8);
+  await logSet(page, 'pullups', 2, 8);
+  const before = await stored(page);
+  // Rebuild the database as the first release left it: version 1, bands in the wrong order.
+  await page.goto(`${server.url}manifest.webmanifest`);
+  await page.evaluate(async (old) => {
+    await new Promise((resolve, reject) => { const r = indexedDB.deleteDatabase('training-2'); r.onsuccess = resolve; r.onerror = reject; });
+    await new Promise((resolve, reject) => {
+      const r = indexedDB.open('training-2', 1);
+      r.onupgradeneeded = () => {
+        const wrong = ['none', 'green', 'purple', 'black', 'red', 'yellow'];
+        for (const [name, records] of Object.entries({ ...old, settings: [old.settings] })) {
+          const store = r.result.createObjectStore(name, { keyPath: 'id' });
+          for (const x of records) store.put(name === 'bands' ? { ...x, level: wrong.indexOf(x.id) } : x);
+        }
+      };
+      r.onsuccess = () => { r.result.close(); resolve(); };
+      r.onerror = reject;
+    });
+  }, before);
+  await restart(page, '2027-01-08T10:00:00');
+  assert.deepEqual(await stored(page), before);
+  await page.goto(`${server.url}#/workout/A/2027-01-08`);
+  await card(page, 'pullups').waitFor();
+  assert.match(await card(page, 'pullups').innerText(), /Спробуйте: Фіолетова/);
+});
+
 test('sharing sends a text file that import accepts', async (t) => {
   const { page } = await openApp(t);
   await page.evaluate(() => {

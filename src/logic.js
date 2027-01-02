@@ -171,7 +171,21 @@ export function nextStep(session, itemIndex) {
   return next ? { type: 'exercise', name: next.name } : { type: 'end' };
 }
 
+// The first release listed the starting bands backwards, as if green helped least and yellow most.
+// Returns the bands with that order reversed. Added bands keep their place, and an order the user has changed is left alone.
+export function fixBandOrder(bands) {
+  const wrong = ['green', 'purple', 'black', 'red', 'yellow'];
+  const starting = bands.filter((b) => wrong.includes(b.id)).sort((a, b) => a.level - b.level);
+  const untouched = starting.every((b, i) => i === 0 || wrong.indexOf(starting[i - 1].id) < wrong.indexOf(b.id));
+  if (!untouched) return bands;
+  const levels = new Map(starting.map((b, i) => [b.id, starting[starting.length - 1 - i].level]));
+  return bands.map((b) => (levels.has(b.id) ? { ...b, level: levels.get(b.id) } : b));
+}
+
 // ---- Backup
+
+// Version 1 copies have the starting bands in the wrong order.
+export const BACKUP_VERSION = 2;
 
 export function backupDue(data, today) {
   const dates = [...data.sessions.filter(sessionDone), ...data.rides, ...data.walks].map((x) => x.createdAt.slice(0, 10)).sort();
@@ -217,7 +231,7 @@ const LABELS = { exercises: 'вправи', bands: 'гумки', sessions: 'си
 export function readBackup(text) {
   let file;
   try { file = JSON.parse(text); } catch { fail('це не JSON'); }
-  if (!file || file.app !== 'training-2' || file.version !== 1 || !file.data) fail('невідомий формат');
+  if (!file || file.app !== 'training-2' || ![1, BACKUP_VERSION].includes(file.version) || !file.data) fail('невідомий формат');
   const { data } = file;
   const settings = data.settings;
   if (!settings || settings.id !== 'main' || !isDate(settings.startDate) || !isNum(settings.weightStep, 0.1, 100)) fail('пошкоджені налаштування');
@@ -228,5 +242,6 @@ export function readBackup(text) {
   }
   if (!data.bands.some((b) => b.id === 'none')) fail('немає варіанта «Без гумки»');
   if (!WORKOUTS.every((w) => data.exercises.some((e) => e.workout === w && !e.archived))) fail('у плані бракує вправ');
-  return { settings, ...Object.fromEntries(Object.keys(RULES).map((store) => [store, data[store]])) };
+  const result = { settings, ...Object.fromEntries(Object.keys(RULES).map((store) => [store, data[store]])) };
+  return file.version === 1 ? { ...result, bands: fixBandOrder(result.bands) } : result;
 }

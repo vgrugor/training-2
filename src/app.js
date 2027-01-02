@@ -3,7 +3,7 @@ import { WORKOUTS, WEEK, DURATION, CARDIO_TARGET, WALK_TARGET } from './plan.js'
 import {
   isoDate, addDays, diffDays, weekday, weekStart, inWeek, formatRest, formatNumber, itemDone, sessionDone, nextWorkout, weekStrength, weekDays, isDue,
   trainedOn, weekCardio, defaultRideType, loadText, lastItem, suggest, workoutExercises, buildSession, syncSession, nextStep,
-  backupDue, readBackup
+  backupDue, readBackup, BACKUP_VERSION
 } from './logic.js';
 import { esc, lineChart, cardioChart } from './charts.js';
 
@@ -494,7 +494,7 @@ function bandSheet(band) {
 // ---- Backup
 
 function backupFile(type, extension) {
-  const text = JSON.stringify({ app: 'training-2', version: 1, exportedAt: new Date().toISOString(), data }, null, 1);
+  const text = JSON.stringify({ app: 'training-2', version: BACKUP_VERSION, exportedAt: new Date().toISOString(), data }, null, 1);
   return new File([text], `trenuvannia-${today()}.${extension}`, { type });
 }
 

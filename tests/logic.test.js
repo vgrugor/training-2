@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_BANDS, DEFAULT_EXERCISES, DEFAULT_SETTINGS } from '../src/plan.js';
-import { addDays, backupDue, buildSession, defaultRideType, isDue, lastItem, loadText, nextStep, readBackup, suggest, syncSession, weekCardio, nextWorkout, weekDays, weekday } from '../src/logic.js';
+import { addDays, backupDue, buildSession, defaultRideType, fixBandOrder, isDue, lastItem, loadText, nextStep, readBackup, suggest, syncSession, weekCardio, nextWorkout, weekDays, weekday } from '../src/logic.js';
 
 const exercise = (id) => DEFAULT_EXERCISES.find((e) => e.id === id);
 const context = { exercises: DEFAULT_EXERCISES, bands: DEFAULT_BANDS, weightStep: 2.5, sessions: [] };
@@ -64,10 +64,24 @@ test('sets with different loads do not count as the top', () => {
 });
 
 test('bands get weaker, and without a band a variant is suggested', () => {
-  assert.equal(after('pullups', [8, 8, 8], { bandId: 'purple', bandName: 'Фіолетова', variant: '' }).load.bandId, 'green');
-  assert.equal(after('pullups', [8, 8, 8], { bandId: 'green', bandName: 'Зелена', variant: '' }).load.bandId, 'none');
+  assert.equal(after('pullups', [8, 8, 8], { bandId: 'green', bandName: 'Зелена', variant: '' }).load.bandId, 'purple');
+  assert.equal(after('pullups', [8, 8, 8], { bandId: 'yellow', bandName: 'Жовта', variant: '' }).load.bandId, 'none');
   assert.equal(after('pullups', [8, 8, 8], { bandId: 'none', bandName: 'Без гумки', variant: '' }).kind, 'harder');
   assert.equal(after('plank', [45, 45, 45], { variant: '' }).kind, 'harder');
+});
+
+const ids = (bands) => [...bands].sort((x, y) => x.level - y.level).map((x) => x.id);
+const WRONG = ['none', 'green', 'purple', 'black', 'red', 'yellow'].map((id, level) => ({ id, name: id, level }));
+const RIGHT = ['none', 'yellow', 'red', 'black', 'purple', 'green'];
+
+test('green helps most, yellow least, and the old order is reversed once', () => {
+  assert.deepEqual(ids(DEFAULT_BANDS), RIGHT);
+  assert.deepEqual(ids(fixBandOrder(WRONG)), RIGHT);
+  assert.deepEqual(ids(fixBandOrder(fixBandOrder(WRONG))), RIGHT);
+  const added = WRONG.map((x) => (x.level > 2 ? { ...x, level: x.level + 1 } : x)).concat({ id: 'mine', name: 'mine', level: 3 });
+  assert.deepEqual(ids(fixBandOrder(added)), ['none', 'yellow', 'red', 'mine', 'black', 'purple', 'green']);
+  const changed = WRONG.map((x) => ({ ...x, level: { none: 0, purple: 1, green: 2, black: 3, red: 4, yellow: 5 }[x.id] }));
+  assert.deepEqual(fixBandOrder(changed), changed);
 });
 
 test('the first time has no suggested load', () => {
@@ -118,6 +132,8 @@ test('the backup reminder appears 14 days after the first record or the last cop
 test('a backup round-trips and damaged files are refused', () => {
   const file = (d, extra = {}) => JSON.stringify({ app: 'training-2', version: 1, data: d, ...extra });
   assert.deepEqual(readBackup(file(data())), data());
+  assert.deepEqual(ids(readBackup(file({ ...data(), bands: WRONG })).bands), RIGHT);
+  assert.deepEqual(ids(readBackup(file(data(), { version: 2 })).bands), RIGHT);
   assert.throws(() => readBackup('hello'), /не JSON/);
   assert.throws(() => readBackup(file(data(), { app: 'other' })), /невідомий формат/);
   assert.throws(() => readBackup(file({ ...data(), walks: [{ id: 'w', date: '2027-02-31', minutes: 5, createdAt: '2027-01-01' }] })), /Ходьба|ходьба/);

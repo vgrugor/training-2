@@ -44,9 +44,9 @@ export const DEFAULT_EXERCISES = [
 // A higher level means more assistance, so an easier set.
 export const DEFAULT_BANDS = [
   { id: 'none', name: 'Без гумки', level: 0 },
-  { id: 'green', name: 'Зелена', level: 1 },
-  { id: 'purple', name: 'Фіолетова', level: 2 },
+  { id: 'yellow', name: 'Жовта', level: 1 },
+  { id: 'red', name: 'Червона', level: 2 },
   { id: 'black', name: 'Чорна', level: 3 },
-  { id: 'red', name: 'Червона', level: 4 },
-  { id: 'yellow', name: 'Жовта', level: 5 }
+  { id: 'purple', name: 'Фіолетова', level: 4 },
+  { id: 'green', name: 'Зелена', level: 5 }
 ];
