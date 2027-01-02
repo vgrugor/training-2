@@ -15,7 +15,7 @@ const SIDE = {
   arm: 'Підхід = обидві руки, потім відпочинок. Між руками до 30 с, за бажанням.'
 };
 const MODE = { weight: 'Вага гантелі', band: 'Гумка', body: 'Власна вага' };
-const RIDE_TYPE = { steady: 'Розмовний темп', intervals: 'Інтервали' };
+const RIDE_TYPE = { steady: 'Спокійний темп', intervals: 'Інтервали' };
 const RESUME_MS = 3 * 60 * 60 * 1000;
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -363,7 +363,8 @@ function rideSheet(ride) {
     <fieldset><legend>Опір (основний)</legend><div class="numbers">${Array.from({ length: 16 }, (_, i) => i + 1).map((n) =>
       `<label class="pick"><input type="radio" name="resistance" value="${n}" required ${n === resistance ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></fieldset>
     <fieldset><legend>Тип</legend><div class="pair">${Object.entries(RIDE_TYPE).map(([value, label]) =>
-      `<label class="pick"><input type="radio" name="type" value="${value}" ${value === type ? 'checked' : ''}><span>${label}</span></label>`).join('')}</div></fieldset>
+      `<label class="pick"><input type="radio" name="type" value="${value}" ${value === type ? 'checked' : ''}><span>${label}</span></label>`).join('')}</div>
+      <p class="muted">Спокійний: можете говорити реченнями, не задихаючись.</p></fieldset>
     <button class="button">Зберегти</button>${deleteButton('delete-ride', ride?.id)}</form>`, { record: ride });
 }
 

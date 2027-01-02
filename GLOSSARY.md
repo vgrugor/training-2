@@ -57,7 +57,7 @@ _Avoid_: Forecast
 ## Cardio
 
 **Ride** (Велотренажер):
-One exercise-bike entry with time, distance, Resistance, and type: conversational pace or intervals.
+One exercise-bike entry with time, distance, Resistance, and type: easy pace ("Спокійний темп") or intervals.
 _Avoid_: Cycling workout
 
 **Resistance** (Опір):
