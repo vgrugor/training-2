@@ -202,10 +202,20 @@ export function moveToRings(exercises) {
   return replace ? [...moved, { ...press, id, name: 'Віджимання в стійці на кільцях', mode: 'body' }] : moved;
 }
 
+const NOW_WITH_BAND = { 'ring-handstand-pushups': 'Віджимання в стійці на кільцях', 'ring-rows': 'Тяга на кільцях до грудей' };
+
+// These ring exercises were first planned with body weight alone; now a band assists them.
+// Sets already done without a band stay as they were. A name the user has changed is left alone.
+export const addBands = (exercises) => exercises.map((e) =>
+  (e.mode === 'body' && NOW_WITH_BAND[e.id] === e.name ? { ...e, name: `${e.name} з гумкою`, mode: 'band' } : e));
+
+// Brings the exercises saved by an earlier version (of the database or a backup) up to date.
+export const updateExercises = (exercises, version) => addBands(version < 3 ? moveToRings(exercises) : exercises);
+
 // ---- Backup
 
-// Version 1 copies have the starting bands in the wrong order; versions 1 and 2 have the plan before the ring exercises.
-export const BACKUP_VERSION = 3;
+// Version 1 copies have the starting bands in the wrong order; versions 1 to 3 have earlier exercises.
+export const BACKUP_VERSION = 4;
 
 export function backupDue(data, today) {
   const dates = [...data.sessions.filter(sessionDone), ...data.rides, ...data.walks].map((x) => x.createdAt.slice(0, 10)).sort();
@@ -251,7 +261,7 @@ const LABELS = { exercises: 'вправи', bands: 'гумки', sessions: 'си
 export function readBackup(text) {
   let file;
   try { file = JSON.parse(text); } catch { fail('це не JSON'); }
-  if (!file || file.app !== 'training-2' || ![1, 2, BACKUP_VERSION].includes(file.version) || !file.data) fail('невідомий формат');
+  if (!file || file.app !== 'training-2' || ![1, 2, 3, BACKUP_VERSION].includes(file.version) || !file.data) fail('невідомий формат');
   const { data } = file;
   const settings = data.settings;
   if (!settings || settings.id !== 'main' || !isDate(settings.startDate) || !isNum(settings.weightStep, 0.1, 100)) fail('пошкоджені налаштування');
@@ -264,6 +274,6 @@ export function readBackup(text) {
   if (!WORKOUTS.every((w) => data.exercises.some((e) => e.workout === w && !e.archived))) fail('у плані бракує вправ');
   const result = { settings, ...Object.fromEntries(Object.keys(RULES).map((store) => [store, data[store]])) };
   if (file.version < 2) result.bands = fixBandOrder(result.bands);
-  if (file.version < 3) result.exercises = moveToRings(result.exercises);
+  if (file.version < 4) result.exercises = updateExercises(result.exercises, file.version);
   return result;
 }

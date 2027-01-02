@@ -93,6 +93,25 @@ test('the workout screen moves through the exercises and changes the weight in p
   assert.deepEqual(sessions[0].items.find((i) => i.exerciseId === 'curls').sets.map((s) => [s.reps, s.load.kg]), [[15, 5], [12, 7.5]]);
 });
 
+for (const [id, name] of [['ring-handstand-pushups', 'Віджимання в стійці на кільцях з гумкою'], ['ring-rows', 'Тяга на кільцях до грудей з гумкою']]) {
+  test(`${id} works with bands`, async (t) => {
+    const { page } = await openApp(t);
+    await page.goto(`${server.url}#/workout/B/2027-01-04`);
+    await show(page, id);
+    assert.equal(await card(page, id).locator('h2').textContent(), name);
+    await page.getByRole('button', { name: /Виберіть гумку/ }).click();
+    await page.getByRole('button', { name: 'Зелена' }).click();
+    await page.locator('.numbers [data-value="12"]').click();
+    await card(page, id).locator('.set.done').waitFor();
+    await logSet(page, id, 1, 12);
+    await logSet(page, id, 2, 12);
+    await restart(page, '2027-01-11T10:00:00');
+    await page.goto(`${server.url}#/workout/B/2027-01-11`);
+    await show(page, id);
+    assert.match(await card(page, id).innerText(), /Спробуйте: Фіолетова, від 8/);
+  });
+}
+
 test('reaching the top raises the dumbbell weight next week', async (t) => {
   const { page } = await openApp(t, { now: '2027-01-06T10:00:00' });
   await page.goto(`${server.url}#/workout/B/2027-01-06`);
@@ -232,7 +251,8 @@ test('an app installed from the first release gets the new bands and names and k
         const names = { pullups: 'Підтягування з гумкою', dips: 'Бруси з гумкою', plank: 'Планка', pushups: 'Віджимання' };
         const change = {
           bands: (x) => ({ ...x, level: wrong.indexOf(x.id) }),
-          exercises: (x) => (x.id === 'ring-handstand-pushups' ? { ...x, id: 'overhead-press', name: 'Жим гантелей стоячи', mode: 'weight' } : { ...x, name: names[x.id] || x.name })
+          exercises: (x) => (x.id === 'ring-handstand-pushups' ? { ...x, id: 'overhead-press', name: 'Жим гантелей стоячи', mode: 'weight' }
+            : x.id === 'ring-rows' ? { ...x, name: 'Тяга на кільцях до грудей', mode: 'body' } : { ...x, name: names[x.id] || x.name })
         };
         for (const [name, records] of Object.entries({ ...old, settings: [old.settings] })) {
           const store = r.result.createObjectStore(name, { keyPath: 'id' });

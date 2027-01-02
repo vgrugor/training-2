@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_BANDS, DEFAULT_EXERCISES, DEFAULT_SETTINGS } from '../src/plan.js';
-import { addDays, backupDue, buildSession, defaultRideType, fixBandOrder, isDue, moveToRings, lastItem, loadText, nextStep, readBackup, suggest, syncSession, weekCardio, nextWorkout, weekDays, weekday } from '../src/logic.js';
+import { addDays, backupDue, buildSession, defaultRideType, fixBandOrder, isDue, moveToRings, lastItem, loadText, nextStep, readBackup, suggest, syncSession, updateExercises, weekCardio, nextWorkout, weekDays, weekday } from '../src/logic.js';
 
 const exercise = (id) => DEFAULT_EXERCISES.find((e) => e.id === id);
 const context = { exercises: DEFAULT_EXERCISES, bands: DEFAULT_BANDS, weightStep: 2.5, sessions: [] };
@@ -85,17 +85,31 @@ test('green helps most, yellow least, and the old order is reversed once', () =>
 });
 
 const OLD_NAMES = { pullups: 'Підтягування з гумкою', dips: 'Бруси з гумкою', plank: 'Планка', pushups: 'Віджимання' };
-const OLD_PLAN = DEFAULT_EXERCISES.map((e) => (e.id === 'ring-handstand-pushups'
+const NO_BAND = { 'ring-handstand-pushups': 'Віджимання в стійці на кільцях', 'ring-rows': 'Тяга на кільцях до грудей' };
+const RING_PLAN = DEFAULT_EXERCISES.map((e) => (NO_BAND[e.id] ? { ...e, name: NO_BAND[e.id], mode: 'body' } : e));
+const OLD_PLAN = RING_PLAN.map((e) => (e.id === 'ring-handstand-pushups'
   ? { ...e, id: 'overhead-press', name: 'Жим гантелей стоячи', mode: 'weight' } : { ...e, name: OLD_NAMES[e.id] || e.name }));
 
 test('an earlier plan moves to the ring exercises, and changed names are kept', () => {
-  const moved = moveToRings(OLD_PLAN);
+  const moved = updateExercises(OLD_PLAN, 2);
   const active = (list) => list.filter((e) => !e.archived).sort((x, y) => x.id.localeCompare(y.id));
   assert.deepEqual(active(moved), active(DEFAULT_EXERCISES));
   assert.equal(moved.find((e) => e.id === 'overhead-press').archived, true);
-  assert.deepEqual(moveToRings(moved), moved);
+  assert.deepEqual(updateExercises(moved, 2), moved);
   const own = OLD_PLAN.map((e) => (['plank', 'overhead-press'].includes(e.id) ? { ...e, name: 'Моя вправа' } : e));
   assert.deepEqual(moveToRings(own).filter((e) => e.name === 'Моя вправа').map((e) => [e.id, e.archived]), [['plank', false], ['overhead-press', false]]);
+});
+
+test('two ring exercises get a band, and their earlier sets do not set the load', () => {
+  assert.deepEqual(updateExercises(RING_PLAN, 3), DEFAULT_EXERCISES);
+  for (const id of Object.keys(NO_BAND)) {
+    const renamed = RING_PLAN.map((e) => (e.id === id ? { ...e, name: 'Моя вправа' } : e));
+    assert.deepEqual(updateExercises(renamed, 3).find((e) => e.id === id), renamed.find((e) => e.id === id));
+    const before = buildSession({ ...context, exercises: RING_PLAN, id: 'b', workout: 'B', date: '2027-01-04' });
+    perform(before, id, [12, 12, 12]);
+    assert.equal(suggest(exercise(id), lastItem([before], id, '2027-01-11'), DEFAULT_BANDS, 2.5).kind, 'first');
+    assert.equal(after(id, [12, 12, 12], { bandId: 'green', bandName: 'Зелена', variant: '' }).load.bandId, 'purple');
+  }
 });
 
 test('the first time has no suggested load', () => {
@@ -148,7 +162,8 @@ test('a backup round-trips and damaged files are refused', () => {
   assert.deepEqual(readBackup(file(data())), data());
   assert.deepEqual(ids(readBackup(file({ ...data(), bands: WRONG })).bands), RIGHT);
   assert.deepEqual(ids(readBackup(file(data(), { version: 2 })).bands), RIGHT);
-  assert.deepEqual(readBackup(file({ ...data(), exercises: OLD_PLAN }, { version: 2 })).exercises, moveToRings(OLD_PLAN));
+  assert.deepEqual(readBackup(file({ ...data(), exercises: OLD_PLAN }, { version: 2 })).exercises, updateExercises(OLD_PLAN, 2));
+  assert.deepEqual(readBackup(file({ ...data(), exercises: RING_PLAN }, { version: 3 })).exercises, DEFAULT_EXERCISES);
   assert.throws(() => readBackup('hello'), /не JSON/);
   assert.throws(() => readBackup(file(data(), { app: 'other' })), /невідомий формат/);
   assert.throws(() => readBackup(file({ ...data(), walks: [{ id: 'w', date: '2027-02-31', minutes: 5, createdAt: '2027-01-01' }] })), /Ходьба|ходьба/);
