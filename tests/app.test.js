@@ -65,17 +65,17 @@ test('one-sided exercises explain when to rest, others do not', async (t) => {
 test('reaching the top raises the dumbbell weight next week', async (t) => {
   const { page } = await openApp(t, { now: '2027-01-06T10:00:00' });
   await page.goto(`${server.url}#/workout/B/2027-01-06`);
-  await card(page, 'overhead-press').locator('.set').first().click();
+  await card(page, 'romanian-deadlift').locator('.set').first().click();
   await page.locator('#kg').fill('10');
   await page.locator('.numbers [data-value="12"]').click();
-  await logSet(page, 'overhead-press', 1, 12);
-  await logSet(page, 'overhead-press', 2, 12);
+  await logSet(page, 'romanian-deadlift', 1, 12);
+  await logSet(page, 'romanian-deadlift', 2, 12);
   await restart(page, '2027-01-13T10:00:00');
   await page.goto(`${server.url}#/workout/B/2027-01-13`);
-  const text = await card(page, 'overhead-press').innerText();
+  const text = await card(page, 'romanian-deadlift').innerText();
   assert.match(text, /12 \/ 12 \/ 12/);
   assert.match(text, /Спробуйте: 12,5 кг, від 8/);
-  assert.deepEqual(await card(page, 'overhead-press').locator('.set small').allTextContents(), ['12,5 кг', '12,5 кг', '12,5 кг']);
+  assert.deepEqual(await card(page, 'romanian-deadlift').locator('.set small').allTextContents(), ['12,5 кг', '12,5 кг', '12,5 кг']);
 });
 
 test('a late workout A is offered on Tuesday, and B the next day comes with a warning', async (t) => {
@@ -146,7 +146,7 @@ test('replacing an exercise keeps its history', async (t) => {
   await page.goto(`${server.url}#/workout/A/2027-01-04`);
   await logSet(page, 'dips', 0, 8);
   await page.goto(`${server.url}#/plan`);
-  await page.getByRole('button', { name: /Бруси з гумкою/ }).click();
+  await page.getByRole('button', { name: /Бруси на кільцях/ }).click();
   await page.getByRole('button', { name: 'Замінити іншою вправою' }).click();
   await page.getByLabel('Назва').fill('Віджимання <b>вузько</b>');
   await page.locator('#sheet').getByRole('button', { name: 'Зберегти', exact: true }).click();
@@ -177,7 +177,7 @@ test('export and import restore everything; a bad file changes nothing', async (
   assert.deepEqual((await stored(other.page)).sessions, (await stored(page)).sessions);
 });
 
-test('an app installed with the old band order is corrected and keeps its records', async (t) => {
+test('an app installed from the first release gets the new bands and names and keeps its records', async (t) => {
   const { page } = await openApp(t, { now: '2027-01-01T10:00:00' });
   await page.goto(`${server.url}#/workout/A/2027-01-01`);
   await card(page, 'pullups').locator('.set').first().click();
@@ -186,7 +186,7 @@ test('an app installed with the old band order is corrected and keeps its record
   await logSet(page, 'pullups', 1, 8);
   await logSet(page, 'pullups', 2, 8);
   const before = await stored(page);
-  // Rebuild the database as the first release left it: version 1, bands in the wrong order.
+  // Rebuild the database as the first release left it: version 1, bands in the wrong order, exercises without rings.
   await page.goto(`${server.url}manifest.webmanifest`);
   await page.evaluate(async (old) => {
     await new Promise((resolve, reject) => { const r = indexedDB.deleteDatabase('training-2'); r.onsuccess = resolve; r.onerror = reject; });
@@ -194,9 +194,14 @@ test('an app installed with the old band order is corrected and keeps its record
       const r = indexedDB.open('training-2', 1);
       r.onupgradeneeded = () => {
         const wrong = ['none', 'green', 'purple', 'black', 'red', 'yellow'];
+        const names = { pullups: 'Підтягування з гумкою', dips: 'Бруси з гумкою', plank: 'Планка', pushups: 'Віджимання' };
+        const change = {
+          bands: (x) => ({ ...x, level: wrong.indexOf(x.id) }),
+          exercises: (x) => (x.id === 'ring-handstand-pushups' ? { ...x, id: 'overhead-press', name: 'Жим гантелей стоячи', mode: 'weight' } : { ...x, name: names[x.id] || x.name })
+        };
         for (const [name, records] of Object.entries({ ...old, settings: [old.settings] })) {
           const store = r.result.createObjectStore(name, { keyPath: 'id' });
-          for (const x of records) store.put(name === 'bands' ? { ...x, level: wrong.indexOf(x.id) } : x);
+          for (const x of records) store.put(change[name]?.(x) || x);
         }
       };
       r.onsuccess = () => { r.result.close(); resolve(); };
@@ -204,7 +209,9 @@ test('an app installed with the old band order is corrected and keeps its record
     });
   }, before);
   await restart(page, '2027-01-08T10:00:00');
-  assert.deepEqual(await stored(page), before);
+  const now = await stored(page);
+  assert.deepEqual({ ...now, exercises: now.exercises.filter((e) => e.id !== 'overhead-press') }, before);
+  assert.equal(now.exercises.find((e) => e.id === 'overhead-press').archived, true);
   await page.goto(`${server.url}#/workout/A/2027-01-08`);
   await card(page, 'pullups').waitFor();
   assert.match(await card(page, 'pullups').innerText(), /Спробуйте: Фіолетова/);

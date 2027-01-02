@@ -1,9 +1,9 @@
 import { DEFAULT_SETTINGS, DEFAULT_EXERCISES, DEFAULT_BANDS } from './plan.js';
-import { fixBandOrder } from './logic.js';
+import { fixBandOrder, moveToRings } from './logic.js';
 
 // All vgrugor.github.io apps share one origin, so this name must stay unique.
 const DB_NAME = 'training-2';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORES = ['settings', 'exercises', 'bands', 'sessions', 'rides', 'walks'];
 
 let opening;
@@ -12,9 +12,13 @@ function open() {
   opening ??= new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = ({ oldVersion }) => {
-      if (oldVersion === 1) {
-        const bands = request.transaction.objectStore('bands');
-        bands.getAll().onsuccess = ({ target }) => fixBandOrder(target.result).forEach((band) => bands.put(band));
+      if (oldVersion) {
+        const update = (name, change) => {
+          const store = request.transaction.objectStore(name);
+          store.getAll().onsuccess = ({ target }) => change(target.result).forEach((record) => store.put(record));
+        };
+        if (oldVersion < 2) update('bands', fixBandOrder);
+        if (oldVersion < 3) update('exercises', moveToRings);
         return;
       }
       for (const name of STORES) request.result.createObjectStore(name, { keyPath: 'id' });

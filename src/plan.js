@@ -23,15 +23,15 @@ const ex = (workout, order, id, name, sets, min, max, mode, rest, extra = {}) =>
   ({ id, workout, order, name, sets, min, max, mode, rest, unit: 'reps', perSide: null, archived: false, ...extra });
 
 export const DEFAULT_EXERCISES = [
-  ex('A', 1, 'pullups', 'Підтягування з гумкою', 3, 5, 8, 'band', 120),
-  ex('A', 2, 'dips', 'Бруси з гумкою', 3, 6, 10, 'band', 120),
+  ex('A', 1, 'pullups', 'Підтягування на кільцях з гумкою', 3, 5, 8, 'band', 120),
+  ex('A', 2, 'dips', 'Бруси на кільцях з гумкою', 3, 6, 10, 'band', 120),
   ex('A', 3, 'bulgarian-squats', 'Болгарські присідання', 3, 8, 12, 'weight', 120, { perSide: 'leg' }),
   ex('A', 4, 'lateral-raises', 'Підйом гантелей через сторони', 3, 12, 15, 'weight', 60),
-  ex('A', 5, 'plank', 'Планка', 3, 30, 45, 'body', 60, { unit: 'sec' }),
+  ex('A', 5, 'plank', 'Планка на кільцях', 3, 30, 45, 'body', 60, { unit: 'sec' }),
   ex('B', 1, 'romanian-deadlift', 'Румунська тяга з гантелями', 3, 8, 12, 'weight', 120),
-  ex('B', 2, 'overhead-press', 'Жим гантелей стоячи', 3, 8, 12, 'weight', 120),
+  ex('B', 2, 'ring-handstand-pushups', 'Віджимання в стійці на кільцях', 3, 8, 12, 'body', 120),
   ex('B', 3, 'ring-rows', 'Тяга на кільцях до грудей', 3, 8, 12, 'body', 90),
-  ex('B', 4, 'pushups', 'Віджимання', 3, 8, 15, 'body', 90),
+  ex('B', 4, 'pushups', 'Віджимання на кільцях', 3, 8, 15, 'body', 90),
   ex('B', 5, 'knee-raises', 'Підйом колін у висі', 3, 8, 12, 'body', 60),
   ex('C', 1, 'goblet-squats', 'Присідання з гантеллю біля грудей', 3, 10, 15, 'weight', 120),
   ex('C', 2, 'chinups', 'Підтягування зворотним хватом із гумкою', 3, 5, 8, 'band', 120),

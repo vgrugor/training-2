@@ -182,10 +182,30 @@ export function fixBandOrder(bands) {
   return bands.map((b) => (levels.has(b.id) ? { ...b, level: levels.get(b.id) } : b));
 }
 
+const RENAMED = {
+  pullups: ['Підтягування з гумкою', 'Підтягування на кільцях з гумкою'],
+  dips: ['Бруси з гумкою', 'Бруси на кільцях з гумкою'],
+  plank: ['Планка', 'Планка на кільцях'],
+  pushups: ['Віджимання', 'Віджимання на кільцях']
+};
+
+// Moves a plan from an earlier release to the ring exercises. Names the user has changed are left alone.
+// The handstand push-up has a different load than the dumbbell press, so it replaces that exercise instead of renaming it.
+export function moveToRings(exercises) {
+  const press = exercises.find((e) => e.id === 'overhead-press' && !e.archived && e.name === 'Жим гантелей стоячи');
+  const id = 'ring-handstand-pushups';
+  const replace = press && !exercises.some((e) => e.id === id);
+  const moved = exercises.map((e) => {
+    if (RENAMED[e.id]?.[0] === e.name) return { ...e, name: RENAMED[e.id][1] };
+    return replace && e === press ? { ...e, archived: true } : e;
+  });
+  return replace ? [...moved, { ...press, id, name: 'Віджимання в стійці на кільцях', mode: 'body' }] : moved;
+}
+
 // ---- Backup
 
-// Version 1 copies have the starting bands in the wrong order.
-export const BACKUP_VERSION = 2;
+// Version 1 copies have the starting bands in the wrong order; versions 1 and 2 have the plan before the ring exercises.
+export const BACKUP_VERSION = 3;
 
 export function backupDue(data, today) {
   const dates = [...data.sessions.filter(sessionDone), ...data.rides, ...data.walks].map((x) => x.createdAt.slice(0, 10)).sort();
@@ -231,7 +251,7 @@ const LABELS = { exercises: 'вправи', bands: 'гумки', sessions: 'си
 export function readBackup(text) {
   let file;
   try { file = JSON.parse(text); } catch { fail('це не JSON'); }
-  if (!file || file.app !== 'training-2' || ![1, BACKUP_VERSION].includes(file.version) || !file.data) fail('невідомий формат');
+  if (!file || file.app !== 'training-2' || ![1, 2, BACKUP_VERSION].includes(file.version) || !file.data) fail('невідомий формат');
   const { data } = file;
   const settings = data.settings;
   if (!settings || settings.id !== 'main' || !isDate(settings.startDate) || !isNum(settings.weightStep, 0.1, 100)) fail('пошкоджені налаштування');
@@ -243,5 +263,7 @@ export function readBackup(text) {
   if (!data.bands.some((b) => b.id === 'none')) fail('немає варіанта «Без гумки»');
   if (!WORKOUTS.every((w) => data.exercises.some((e) => e.workout === w && !e.archived))) fail('у плані бракує вправ');
   const result = { settings, ...Object.fromEntries(Object.keys(RULES).map((store) => [store, data[store]])) };
-  return file.version === 1 ? { ...result, bands: fixBandOrder(result.bands) } : result;
+  if (file.version < 2) result.bands = fixBandOrder(result.bands);
+  if (file.version < 3) result.exercises = moveToRings(result.exercises);
+  return result;
 }
